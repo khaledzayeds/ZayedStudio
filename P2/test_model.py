@@ -1,0 +1,31 @@
+import model as m
+import math,os
+d=m.App.newDocument()
+s=m.sketch(d)
+m.profile(s,'box',(120,80))
+p=m.solid(s,False,10)
+print(p.Profile,p.Shape.Volume,list(m.dimensions(s)),list(m.dimensions(p)),flush=True)
+c=m.sketch(d,face=m.topface(p))
+print(c.Placement,flush=True)
+m.profile(c,'circle',(60,40,20))
+f=m.solid(c,True,5)
+def verify(vol):
+    print('volume',d.Body.Shape.Volume,'target',vol,flush=True)
+    assert abs(d.Body.Shape.Volume-vol)<.0001
+verify(96000-math.pi*500)
+m.resize(s,9,140)
+m.resize(f,-1,6)
+m.resize(p,-1,12)
+m.resize(c,2,24)
+verify(140*80*12-math.pi*144*6)
+try:m.resize(c,0,220)
+except ValueError:pass
+else:raise Exception('missed cut')
+verify(140*80*12-math.pi*144*6)
+d.saveAs(os.path.abspath('Test.FCStd'))
+m.App.closeDocument(d.Name)
+d=m.App.openDocument(os.path.abspath('Test.FCStd'))
+verify(140*80*12-math.pi*144*6)
+m.resize(d.Sketch,9,160)
+verify(160*80*12-math.pi*144*6)
+print('PASS')

@@ -1,0 +1,21 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zayed Studio • P2</title><style>body{font:17px/1.8 "Segoe UI",Tahoma;color:#162839;margin:auto;padding:28px;max-width:1090px}h1,h2{color:#087d73}header{padding:16px;background:#152331;color:#64ead4}img{width:100%;border-radius:8px}section{background:#edf7f7;padding:14px;margin:14px 0}b{color:#095a67}a{color:#036854}li{margin:8px}code{direction:ltr;unicode-bidi:isolate} @media print{img{break-inside:avoid}}</style>
+<header>ZAYED STUDIO • P2 • قيد البناء • <a style="color:white" href="#en">English ↓</a></header>
+<h1>من مستند فارغ إلى قطعة قابلة للتعديل</h1>
+شغّل <code>Start-Zayed-Studio.cmd</code> من مجلد ZayedStudio. استخدم النافذة التي تعرض الشجرة على اليمين بالعربي. زر اللغة يبدّل واجهة زايد، وأزرار FreeCAD الأصلية تتبع لغة البرنامج. التبويبات والأوامر الممتدة لها شريط تمرير أفقي. الرمادي يفتح الخطة.
+<img src="AR.png">
+<ol><li><b>اسكتش ← اسكتش جديد ← XY.</b> اختار مستطيل واضغط ركنين مختلفين في مساحة الرسم، واضغط Esc لإيقاف أداة الرسم. أضف قيود وأبعاد حسب الحاجة. للتجربة بمقاس دقيق، ابدأ برسم فاضي واختار مستطيل بأبعاد بعرض 120 وارتفاع 80 مم. بداية المستطيل عند الأصل.</li>
+<li><b>إنهاء الاسكتش ← مجسمات ← بثق.</b> اكتب 10 مم. استخدم احتواء أو مجسم لتعديل الرؤية.</li>
+<li>حدّد الوش العلوي بالماوس مرة واحدة. اضغط اسكتش جديد، وارسم دائرة داخل حدود اللوح. لو استخدمت المستطيل بالأبعاد السابقة والوجه العلوي، جرّب دائرة بأبعاد عند 60 و40 وقطر 20 مم. مركز الدائرة محسوب من أصل الاسكتش المحلي.</li>
+<li><b>إنهاء الاسكتش ← مجسمات ← تفريغ.</b> اكتب 5 مم للجيب، أو فعّل نافذ بالكامل. عند عدم تقاطع القطع مع المادة راجع الوجه والمكان والاتجاه.</li>
+<li>من الشجرة اختار البُعد تحت Sketch أو Extrude أو Cut. غيّر قيمة واحدة في الخصائص واضغط تطبيق أمامها. جرّب العرض 140 والبثق 12 والقطر 24 والعمق 6. دبل كليك على اسم Sketch لفتح الرسم وتعديل هندسته. أنهِ تحرير الرسم قبل تطبيق الأبعاد من الشجرة. تراجع أو أعد من ملف.</li>
+<li>احفظ بامتداد FCStd وأعد فتح الملف من داخل زايد. الملف الأصلي يحتفظ بالعمليات والقيود. استخدم حفظ باسم قبل تعديل عينة الاختبار.</li></ol>
+<section>جسم واحد في كل ملف. المقاسات المتاحة هي القيود القائدة غير المرتبطة بمعادلات، وطول الخط وقطر الدائرة الحرة حين يسمح الحل. التعديل يضيف قيدًا للعنصر الحر. القيود المتعارضة والأشكال غير المغلقة قد تمنع التنفيذ. عند القطع النافذ لا يوجد عمق رقمي. الأزرار المخططة لا تنفذ عمليات. اضغط FreeCAD لإظهار أدوات المضيف، ثم اضغطه ثانية للرجوع.</section>
+<div id="en" dir="ltr" lang="en"><h2>Start a part in Zayed Studio P2</h2>
+Run <code>Start-Zayed-Studio.cmd</code> in the parent folder. Switch to English. The model tree moves to the left. Native FreeCAD dialogs keep their own locale.
+<img src="EN.png"><ol>
+<li>New → Sketch → New Sketch → XY. Draw a rectangle with two clicks and press Esc to end the tool, or choose Sized box in an empty sketch and enter 120 × 80 mm.</li>
+<li>Finish Sketch → Solid → Extrude → 10 mm. Click the top face in the viewport.</li>
+<li>New Sketch → Circle. Draw inside the face or use Sized circle with center (60, 40) and diameter 20 on the example above.</li>
+<li>Finish Sketch → Solid → Cut → 5 mm or Through all. Check the direction if the cut misses the material.</li>
+<li>Expand the tree and pick a dimension. Change one value at a time and click Apply. Double-click a sketch to edit its geometry. Save and reopen the FCStd file.</li></ol>
+One body per file. A free line or circle can receive a dimensional constraint if the sketch solver allows it. Grey commands are planned. Use horizontal scrolling for additional ribbon tools.</div></html>

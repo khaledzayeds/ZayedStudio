@@ -1,0 +1,27 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zayed Studio • Forms</title>
+<style>body{background:#111e2b;color:#ecf4f8;max-width:1000px;margin:3% auto;padding:0 5%;font:18px/1.8 "Segoe UI",sans-serif}article{padding:15px 24px;margin:20px 0;background:#1d3040;border-radius:12px}h1,h2,a,b{color:#73e2d3}small{color:#ffca87}img{width:100%;border-radius:8px}pre{background:#112230;padding:12px;direction:ltr}button{background:#73e2d3;color:#112230;border:none;padding:8px 16px;border-radius:6px;cursor:pointer}summary{cursor:pointer}</style>
+<button onclick="let d=document.documentElement,a=d.lang=='ar';d.lang=a?'en':'ar';d.dir=a?'ltr':'rtl';document.querySelectorAll('[lang]').forEach(x=>{if(x!==d)x.hidden=x.lang!==d.lang});this.textContent=a?'العربية':'English'">English</button>
+<h1>Zayed Studio · P2.7</h1>
+<p lang="ar">شغّل Start-Zayed-Studio.cmd. افتح الأمثلة من زر «فتح» داخل زايد، واحفظ باسم جديد. غيّر اللغة من الشريط العلوي. «تشكيل متقدم» يفتح أدوات النمذجة المتقدمة، و«منحنيات» يفتح محرر النقاط. للوصول للأدوات البعيدة استخدم البحث ثم Enter.</p>
+<p lang="en" hidden>Run Start-Zayed-Studio.cmd and open examples inside Studio. Use Save as for experiments. Use the Advanced and Curves tabs below the tools in P2.8. You can also search for commands and press Enter.</p>
+<article><h2>01 · Loft</h2>
+<p lang="ar">للبداية السريعة اختار تشكيل متقدم ← مثال مقاطع. اختار Sketch001 من الشجرة وغيّر القطر ثم تطبيق. لتعديل ترتيب المقاطع اضغط مرتين على نتيجة الوصل. لإنشاء شكل جديد ابدأ بارت وارسم دائرة بأبعاد على XY بمركز ٦٠، ٤٠ وقطر ٤٠ مم ثم إنهاء. ارسم دائرة تانية في اسكتش جديد بنفس المركز وقطر ٨٠ مم، ثم إنهاء ← نقل مقطع واضبط Z على ٨٠ مم. كرر مع مقطع ثالث بارتفاع مختلف. اختار Loft وحدد المقاطع بالترتيب مستخدمًا + مقطع ثم تطبيق.</p>
+<p lang="en" hidden>Advanced → Loft example. Change Sketch001 diameter in the tree and Apply. Double-click the result to reorder sections. For a fresh part, make separate XY sketches with sized circles at (60,40), diameters 40 and 80 mm. Finish each sketch. Move section sets the second sketch origin to Z = 80. Add more sections at distinct heights, then Loft → + Section → Apply in height order.</p>
+<img src="Tests/loft.png" alt="Loft"></article>
+<article><h2>02 · Sweep + 3D curves</h2>
+<p lang="ar">في بارت جديد ارسم دائرة على XY بمركز ٦٠، ٤٠ وقطر ٢٠ ثم إنهاء. من منحنيات اختر سبلاين ثلاثي وطبّق النقاط التالية. من تشكيل متقدم اختار مسح ثم اختار الدائرة أولًا والمنحنى ثانيًا. لتغيير المسار اضغط مرتين على المنحنى من الشجرة. النقاط عالمية بالمليمتر، كل سطر X Y Z. بيزيه بيستخدم نقاط تحكم، والسبلاين بيمر بالنقاط.</p>
+<p lang="en" hidden>In a fresh XY sketch make a circle at (60,40), diameter 20 mm. Finish. Curves → Spline 3D with the following points. Advanced → Sweep with circle first and path second. Double-click the path to edit. Coordinates are global XYZ in mm. Bézier uses control points, spline interpolates the points.</p>
+<pre>60 40 0
+60 40 35
+75 40 75
+110 60 120</pre>
+<img src="Tests/sweep.png" alt="Sweep"></article>
+<article><h2>03 · Revolve</h2>
+<p lang="ar">ابدأ بارت وارسم دائرة على XY، المركز ٤٥، ٣٠ والقطر ٣٠ مم. إنهاء ← دوران. اختار محور Y وزاوية ٢٧٠°. خليك على جانب واحد من محور الدوران. جرّب تعديل الزاوية إلى ٣٦٠° من النتيجة.</p>
+<p lang="en" hidden>New XY sketch, circle at (45,30), diameter 30 mm. Finish → Revolve → Y → 270°. Keep the profile on one side of the axis. Edit the result to try 360°.</p>
+<img src="Tests/revolve.png" alt="Revolve"></article>
+<article><h2>04 · Surfaces</h2>
+<p lang="ar">ابدأ بارت وارسم منحنيين مفتوحين في مكانين مختلفين وبنفس اتجاه ترتيب النقاط. أسطح ← سطح مسطر. جرّب وصل سطحي لعدة مقاطع، أو مسح سطحي بمقطع ومسار، أو سطح مستوٍ بمحيط مغلق. كل نتيجة مستقلة ومرتبطة بالمصادر. السطح وحده ملوش سُمك. استخدم محيط واحد متصل لكل اسكتش. افحص التداخلات قبل التصنيع.</p>
+<p lang="en" hidden>Make two separate open curves with matching direction. Surfaces → Ruled surface. Surface Loft accepts multiple sections, Surface Sweep a profile and path, Planar face one closed flat loop. Each result links to its inputs and is independent of Pad or Cut. Surfaces have no thickness. Use one connected contour per sketch. Inspect intersections before manufacturing.</p>
+<img src="Tests/surface.png" alt="Surface"></article>
+<a href="Guide.html">P2.6 · Sheet, Box, Cost</a> · <a href="Plan.html">Roadmap</a></html>

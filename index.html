@@ -1,0 +1,127 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAYED STUDIO • 0.1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#18232f;color:#e8eff5;font:13px "Segoe UI",Tahoma,sans-serif;height:100dvh;display:flex;flex-direction:column;--a:#53e2c1;--br:#34414f}button,input,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:5px}button:hover,button.on{background:#324859;color:white}button:focus-visible,input:focus-visible{outline:2px solid var(--a)}button.on,b,.teal{color:var(--a)}header,nav,#ribbon,footer,.row,.views,.spread{display:flex;align-items:center;gap:6px}.spread{justify-content:space-between}header{background:#101923;height:48px;padding:6px 14px;gap:14px}strong{letter-spacing:1.6px;font-size:15px;white-space:nowrap}.logo{font:bold italic 23px Arial;background:var(--a);color:#10232b;padding:2px 8px;border-radius:5px}header em{color:#ffd490;background:#493620;border:1px solid #77552b;border-radius:5px;padding:4px 9px;font:600 12px Segoe UI;white-space:nowrap}header button,.views button{padding:6px 10px}header input{background:#233241;padding:7px 12px;width:clamp(120px,21vw,365px);cursor:text}nav{padding:3px 8px;flex-wrap:wrap;gap:1px;background:#1e2a37;border-bottom:1px solid var(--br)}nav button{padding:5px 9px;font-weight:500;border-bottom:2px solid transparent}nav .on{border-color:var(--a)}#ribbon{min-height:79px;background:#253443;padding:3px 9px;overflow:auto;gap:1px;scrollbar-width:thin}#ribbon button{min-width:73px;flex:1;height:66px;font-size:12px;white-space:nowrap;border-inline-end:1px solid #364657}#ribbon svg{display:block;margin:0 auto 5px;color:#9cd6f8}#ribbon .on svg{color:var(--a)}main{flex:1;min-height:0;display:grid;grid-template-columns:213px minmax(300px,1fr) 245px}aside{overflow:auto;scrollbar-width:thin;padding:12px;border-top:1px solid var(--br)}h3{font-size:13px;margin:0 0 11px}hr{border:0;border-top:1px solid var(--br);margin:13px 0}aside button{padding:7px;text-align:start;display:block;width:100%}small,p{color:#aabccc;line-height:1.6}p{margin:6px 0}aside button i{display:inline-block;width:21px;font-style:normal;color:#99bed8}.field{display:block;margin:13px 0}output{font:12px Consolas;background:#101b27;padding:5px;color:#acede0;border-radius:4px}input[type=range]{width:100%;height:4px;accent-color:#32c6a8;direction:ltr;margin:10px 0}#space{overflow:hidden;position:relative;background:radial-gradient(ellipse at 50% 37%,#fff,#dce5ea);color:#183446}#model{width:100%;height:100%;display:block;cursor:grab;touch-action:none}#model:active{cursor:grabbing}.views,.tag,.hint,.zoom{position:absolute;font-size:12px}.views,.zoom{background:#ffffffed;box-shadow:0 2px 10px #24374620;padding:4px;border-radius:7px}.views{top:12px;left:50%;transform:translateX(-50%);white-space:nowrap}.views .on,.views button:hover,.zoom button:hover{background:#153c4a;color:white}.tag{inset-inline-start:14px;bottom:12px}.hint{top:61px;inset-inline-start:14px;color:#4c6673}.zoom{bottom:12px;inset-inline-end:12px;direction:ltr}.zoom button{padding:5px 9px;font-size:15px}#plan{display:flex;padding:8px;gap:3px;overflow:auto;scrollbar-width:thin;background:#121e29}#plan button{flex:1;min-width:84px;font-size:12px;border-top:3px solid #415264;background:#1d2c39;padding:6px 2px}#plan button:first-child{border-color:#f5ba60}#plan button:hover,#plan .on{background:#314557;border-color:var(--a)}#plan span{display:block;font:11px Consolas;color:#91aabb;margin-bottom:3px}footer{padding:4px 12px;font-size:12px;background:#0a4145}dialog{width:min(760px,95vw);background:#192634;color:white;border:1px solid #496176;border-radius:10px;max-height:85vh}dialog::backdrop{background:#09182899}dialog button{padding:8px}dialog section{border-bottom:1px solid var(--br);padding:11px}dialog section.on{background:#233949}dialog h3{position:sticky;top:-16px;background:#192634;padding:10px;z-index:1}dialog .chip{display:inline-block;margin:2px;padding:5px 9px;background:#324656}.grow{flex:1}.muted{color:#9db2c6}.warm{color:#ffcd80}button.accent{background:var(--a);color:#10313b;font-weight:600}a{color:var(--a)}@media(max-width:1050px){main{grid-template-columns:170px minmax(280px,1fr) 207px}.optional{display:none}nav button{padding:4px 6px}}@media(max-width:760px),(max-height:550px){body{height:auto}main{display:flex;flex-wrap:wrap}#space{width:100%;height:60vh;min-height:365px;order:-1}aside{width:50%}header{flex-wrap:wrap;height:auto;gap:4px}nav{flex-wrap:nowrap;overflow:auto;white-space:nowrap}#ribbon{max-width:100vw}header strong{font-size:12px}.views button{padding:5px}footer{flex-wrap:wrap}.hint{font-size:10px}}
+.tag{left:14px;right:auto;direction:ltr}.zoom{right:12px;left:auto}.hint{background:#edf3f7bd;border-radius:4px;padding:2px}.views{z-index:1}#ribbon button{position:relative}#ribbon button.live:before{content:"";position:absolute;top:6px;inset-inline-end:7px;width:6px;height:6px;border-radius:50%;background:var(--a)}
+</style>
+<header></header><nav></nav><div id="ribbon"></div><main><aside id="tree"></aside><div id="space"><svg id="model" viewBox="0 0 860 570" xmlns="http://www.w3.org/2000/svg"></svg><div class="views"></div><div class="tag"></div><div class="hint"></div><div class="zoom"></div></div><aside id="props"></aside></main><div id="plan"></div><footer></footer><dialog></dialog>
+<script>
+const catalog=`0 File/ملف|New/جديد,Open/فتح,Save/حفظ,Save as/حفظ باسم,Import/استيراد,Export/تصدير,Undo/تراجع,Redo/إعادة,Preferences/إعدادات,Versions/الإصدارات
+2 Sketch/اسكتش|Line/خط,Polyline/خطوط متصلة,Rectangle/مستطيل,Circle/دائرة,Arc/قوس,Ellipse/بيضاوي,Polygon/مضلع,Spline/منحنى,Slot/مجرى,Dimension/أبعاد,Constraints/قيود,Coincident/تطابق,Parallel/توازي,Tangent/تماس,Equal/تساوي,Horizontal/أفقي,Vertical/رأسي,Perpendicular/تعامد,Construction/إنشائي,Project/إسقاط,Trim/قص,Extend/تمديد,Mirror/عكس,Finish/إنهاء
+3 Draw/رسم حر|Pen/قلم,Bézier/بيزيه,Freehand/يد حرّة,Nodes/عقد,Shape/تشكيل,Weld/لحام,Trim/قص,Intersect/تقاطع,Combine/دمج,Break apart/تفكيك,Smart fill/ملء ذكي,Contour/حدود,Offset/إزاحة,Blend/تدرج أشكال,Envelope/غلاف,Distort/تشويه,Clip mask/قناع,Trace/تتبع صورة,Align/محاذاة,Distribute/توزيع,Mirror/عكس,Array/مصفوفة,Symmetry/تناظر,Layers/طبقات
+3 Text/نصوص|Arabic text/نص عربي,Font/خطوط,On path/على مسار,To curves/تحويل لمنحنى,Weld letters/وصل حروف,Bridges/جسور,Dots/نقط منفصلة,Backing/خلفية,Name tag/ميدالية,Excel batch/دفعة إكسل
+3 Ornament/زخرفة|Islamic/هندسي إسلامي,Arabesque/أرابيسك,Mashrabiya/مشربية,Mandala/ماندالا,Voronoi/خلايا,Lattice/شبكات,Guilloché/تشابك,Halftone/تنقيط,Wave/موجة,Multi-layer/طبقات,String art/فن الخيط,Radial repeat/تكرار دائري,Border/إطار,Map to face/على وجه,Min width/أقل عرض
+2 Solid/مجسمات|Extrude/بثق,Cut/تفريغ,Revolve/دوران,Sweep/مسح,Loft/وصل مقاطع,Hole/ثقب,Fillet/تدوير,Chamfer/شطف,Shell/تجويف,Boolean/عمليات منطقية,Pattern/تكرار,Mirror/انعكاس,Plane/مستوى,Measure/قياس,Section/قطاع,Move section/نقل مقطع
+9 Surfaces/أسطح|NURBS/أسطح حرة,Patch/رقعة,Loft/وصل,Sweep/مسح,Trim/قص,Stitch/خياطة,Thicken/تسميك,Curvature/انحناء,Develop/قابلية الفرد,Ruled surface/سطح مسطر,Planar face/سطح مستو,Boundary Surface/سطح حدودي,Fill Surface/ملء سطح,Rhino link/ربط راينو
+9 Mesh Tools/أدوات الشبكات|Import mesh/تحميل شبكة,Sculpt/نحت,Subdivision/تقسيم ناعم,Modifiers/معدّلات,Deform/تشويه,Repair/إصلاح,Decimate/تبسيط,Remesh/شبكة جديدة,Blender link/ربط بليندر
+2 Parameters/متغيرات|Variables/متغيرات,Equations/معادلات,Table/جدول,Dependencies/علاقات,Variants/بدائل,Rebuild/تحديث
+9 Parametric Nodes/عُقد بارامترية|Inputs/مدخلات,Math/حساب,Geometry/هندسة,Repeat/تكرار,Connect/ربط,Group/مجموعة,Output/مخرج,Run/تشغيل,Slider/منزلق,Data tree/شجرة بيانات,Geometry nodes/عقد هندسية
+4 Wood/ألواح|Wood Base/لوح أساس,From Profile/من مقطع,From Face/من وجه,Board size/مقاس اللوح,Thickness/سمك,Grain/عروق,Kerf/عرض القطع,Materials/الخامات,Test coupon/عينة,Settings/ضبط
+4 Bend/ثني|Sketched Bend/ثني بخط,Add Bend/إضافة ثنية,End Flange/حافة,Edit Bend/تعديل,Reverse/عكس,Fold/طي,Unfold/فرد,Partial/فرد جزئي,Flat pattern/مسطح,Strip DXF/تصدير الشريحة,Variable R/نصف قطر متغير,Fixed side/الجانب الثابت
+4 Hinge/شقوق|Straight/مستقيم,Serpentine/متعرج,Morse/مورس,Hex/سداسي,Pitch/خطوة,Rows/صفوف,Margins/هوامش,Limits/حدود,Simulate/محاكاة
+5 Joints/تعشيق|Finger/أصابع,Tab & Slot/لسان وفتحة,Half lap/نصف خشب,Cross lap/تقاطع,Dovetail/ذيل حمامة,Snap fit/كبس,Dogbone/توسيع ركن,T-bone/ركن تي,Auto joint/تلقائي,Fit/خلوص,Connector/موصل
+6 Slice/شرائح|Stacked/متلاصقة,Spaced/متباعدة,Interlock/متقاطعة,Radial/شعاعية,Bent panels/ألواح مثنية,Hybrid/مدمجة,Axis/محور,Spacing/تباعد,Supports/دعامات,Numbering/ترقيم,Explode/تفكيك,Reassemble/تجميع,Sections/مقاطع
+5 Assembly/تجميع|Insert/إدراج,Ground/تثبيت,Mate/ربط,Distance/مسافة,Angle/زاوية,Hinge/مفصلة,Slider/منزلق,Interference/تداخل,Explode/تفكيك,Sequence/تسلسل,BOM/قائمة أجزاء,Guide PDF/دليل تركيب
+9 Motion/حركة|Gears/تروس,Rack/جريدة مسننة,Pulley/بكرة,Belt/سير,Cam/كامة,Axle/محور,Lock/قفل,Motor/محرك,Collision/تصادم,Play/تشغيل
+7 Nest/توزيع|Sheets/ألواح,Offcuts/بواقي,Quantity/كميات,Rotation/دوران,Grain lock/قفل العروق,Clearance/مسافات,Group material/حسب الخامة,Auto nest/توزيع آلي,Manual/يدوي,Yield/استغلال,Labels/ترقيم
+7 Laser/ليزر|Cut/قطع,Score/تحديد,Engrave/حفر,Photo/صورة,Kerf offset/تعويض القطع,Order/ترتيب,Open paths/خطوط مفتوحة,Duplicates/مكرر,Islands/أجزاء سائبة,Preview/معاينة,SVG/تصدير SVG,DXF/تصدير DXF
+8 CAM/تشغيل|Stock/خامة,Machine/ماكينة,Tool library/البنط,Origin/صفر,Profile/محيط,Pocket/جيب,Drill/تخريم,Tabs/روابط,Feeds/تغذية,Depth/عمق,Simulate/محاكاة,Post/معالج,G-code/كود تشغيل
+9 Render/إظهار|Materials/خامات,Texture/ملمس,Camera/كاميرا,Light/ضوء,Shadow/ظل,Scene/مشهد,Render/إخراج
+7 Cost/تكلفة|Sheet cost/ثمن لوح,Time/زمن,Waste/هالك,Labor/عمالة,Overhead/مصروفات,Margin/هامش,Quote/تسعير
+6 Library/مكتبة|Boxes/علب,Lanterns/فوانيس,Furniture/أثاث,Signs/يافطات,Models/مجسمات,Games/ألعاب,Gifts/هدايا,Patterns/زخارف,Templates/قوالب,My parts/قطعي
+10 AI/مساعد|Prompt/وصف,Reference/صورة,Dimensions/أبعاد ناقصة,Plan/خطوات,Review/مراجعة,Approve/اعتماد,History/السجل,Local files/محلي,Sync/مزامنة
+2 Advanced Modeling/نمذجة متقدمة|Loft/وصل مقاطع,Sweep/مسح,Revolve/دوران,Move section/نقل مقطع,Loft example/مثال مقاطع,Guide rails/منحنيات توجيه,Multi sweep/مسح متعدد,Revolve cut/قطع دوراني,Loft cut/قطع بالمقاطع,Sweep cut/قطع بالمسار
+2 Curves/منحنيات|Spline 3D/سبلاين ثلاثي,Bezier/بيزيه,Polyline 3D/خطوط ثلاثية,Edit points/تعديل النقاط,3D Sketch/اسكتش ثلاثي,Helix/حلزون,Project curve/إسقاط منحنى,Blend/وصل ناعم,Offset curve/إزاحة منحنى,Curvature comb/مشط الانحناء
+9 Organic Modeling/تشكيل عضوي|SubD/تقسيم سطحي,Cage Edit/قفص تحكم,Twist/لف,Bend mesh/ثني شبكة,Taper/تدرج,Lattice warp/تشويه شبكي,Crease/حافة حادة,Flow on surface/تشكيل على سطح
+9 Sculpt/نحت|Brush/فرشاة,Grab/سحب,Smooth/تنعيم,Inflate/نفخ,Pinch/قرص,Mask/قناع,Symmetry/تناظر
+6 Generative Design/تصميم توليدي|Attractor/نقطة جذب,Field/حقل,Seed/بذرة,Constraints/قيود التوليد,Alternatives/بدائل التصميم,Compare/مقارنة
+6 Panelization/تقسيم الأسطح|UV grid/شبكة السطح,Quad panels/ألواح رباعية,Triangles/مثلثات,Flatness/استواء,Seams/فواصل,Label panels/ترقيم الألواح,Flatten panels/فرد الألواح`.split('\n').map(row=>{let [key,s]=row.split('|'),i=key.indexOf(' ');return {phase:+key.slice(0,i),name:key.slice(i+1),tools:s.split(',')}})
+const phases=`Studio shell/واجهة الاستوديو|Navigate both languages, search commands and adjust the chair preview offline./تنقّل باللغتين وابحث عن الأوامر وغيّر معاينة الكرسي بدون اتصال.
+Engine trial/اختيار المحرك|Compare FreeCAD and OCCT with one plate, holes, a changed dimension and a STEP round trip./قارن فري كاد والمحرك المباشر بلوح وثقوب وتعديل بُعد وإعادة فتح ملف ستيب.
+Parametric CAD/رسم هندسي|Constrain a sketch, extrude, save, reopen and rebuild three sizes without lost references./قيّد اسكتش وابثقه واحفظه وأعد فتحه وغيّر ثلاثة مقاسات بلا فقد مراجع.
+Vector & Arabic/رسم وزخرفة|Edit a rosette and an Arabic name on a face, check loose islands and export paths./عدّل وردة واسمًا عربيًا على وجه وافحص الأجزاء السائبة وصدّر المسارات.
+Panels & bends/ألواح وثني|Test a line bend, reverse, flatten and refold with consistent length on L, U and S./اختبر مركز الثنية والعكس والفرد والطي وثبات الطول في أشكال L وU وS.
+Assembly/تركيب|Update a six-sided lantern, test joint clearance, collisions and assembly steps./عدّل فانوسًا سداسيًا وراجع خلوص الوصلات والتداخل وخطوات التركيب.
+Slicing/شرائح|Generate numbered ribs for a chair and a lamp, then reconstruct both from parts./استخرج شرائح مرقمة لكرسي وأباجورة وأعد تجميع النموذجين من القطع.
+Laser & nesting/ليزر وتوزيع|Pack two materials with grain and clearance, verify scale, operation layers and cost./وزّع خامتين مع العروق والخلوص وتحقق من المقياس وطبقات التشغيل والتكلفة.
+CNC/تشغيل رقمي|Simulate profiles, pockets and drilling against a specific machine and tool set./حاكِ المحيط والجيوب والثقوب لماكينة وبنط محددة وراجع مساراتها.
+Form & motion/تشكيل وحركة|Test mesh exchange, procedural shapes, gear motion and lamp shadows./اختبر تبادل الشبكات والتوليد بالعقد وحركة التروس وظلال الأباجورة.
+AI & release/مساعد وإصدار|Review generated operations, offline recovery, optional sync, licenses and installer./راجع أوامر المساعد والاسترجاع المحلي والمزامنة الاختيارية والتراخيص والتثبيت.`.split('\n').map(x=>x.split('|'))
+const $=s=>document.querySelector(s), total=catalog.reduce((a,c)=>a+c.tools.length,0)
+let ar=!location.search.includes('en'), tab=14,view=0, yaw=-.65,zoom=1,active=-1, params=[500,850,18,12], selected=-1
+const t=s=>s.split('/')[ar?1:0]||s.split('/')[0],num=()=>Math.floor((params[0]+params[3])/(params[2]+params[3])),title=i=>t(phases[i][0]),btn=(label,act,on=false)=>'<button class="'+(on?'on':'')+'" onclick="'+act+'">'+label+'</button>'
+const icons=['M3 6L12 2L21 6V18L12 22L3 18Z M3 6L12 10L21 6M12 10V22','M3 5H21V19H3Z M7 5V19M12 5V19M17 5V19','M3 12H21M12 3V21M4 4L20 20M4 20L20 4M6 12A6 6 0 1 0 18 12A6 6 0 1 0 6 12','M3 19V10L12 3L21 10V19Z M3 10H21M8 10V19M16 10V19','M3 4H9V11Q9 15 14 15H21V21H14Q3 21 3 11Z','M3 18L10 4H21L14 18Z M6 21H18L22 12','M12 2V22M2 12H22M4 9L2 12L4 15M20 9L22 12L20 15','M2 5V19M22 5V19M6 12H18M9 9L6 12L9 15M15 9L18 12L15 15','M4 4H20V8H4Z M8 8V21M16 8V21M6 21H18','M3 6H20M3 12H20M3 18H20M8 4V8M13 10V14M17 16V20','M4 5H10V11H4Z M14 13H20V19H14Z M12 4H21V11M12 20H3V13','M3 4L12 9L21 4V15L12 20L3 15Z M12 9V20M3 9L12 14L21 9','M3 12L12 7L21 12L12 17Z M3 6L12 1L21 6M3 18L12 23L21 18','M4 19Q6 3 20 5M3 17H7V21H3Z M17 3H21V7H17Z','M4 4H20V20H4ZM4 12H20M12 4V20']
+function icon(i){return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"><path d="'+icons[(i+tab+1)%icons.length]+'"/></svg>'}
+function draw(){
+let [W,H,D,G]=params, n=num(),pitch=D+G, L=n*pitch-G, cos=Math.cos(yaw),sin=Math.sin(yaw),u=zoom*Math.min(.42,353/H,405/W),m='',f=x=>x.toFixed(2)
+function pt(x,y,z){return [430+u*(x*cos+z*sin),300+u*((H/2-y)*.94+(z*cos-x*sin)*.32)]}
+function path(a,fill,stroke='#693d22',w=1){m+='<path d="M'+a.map(p=>p.map(f).join(',')).join('L')+'Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+w+'" stroke-linejoin="round"/>'}
+function line(a,b,col='#91a9b4',width=.65){m+='<path d="M'+a+'L'+b+'" stroke="'+col+'" stroke-width="'+width+'"/>'}
+function label(x,y,s){m+='<text x="'+x+'" y="'+y+'" font-family="Segoe UI" font-size="14" fill="#27576a" text-anchor="middle">'+s+'</text>'}
+if(view===3){
+let cols=Math.ceil(Math.sqrt(n*1.6)),rows=Math.ceil(n/cols),w=740/cols,h=414/rows
+path([[45,64],[815,64],[815,508],[45,508]],'#efcc93')
+for(let i=0;i<n;i++){let x=60+i%cols*w,y=76+Math.floor(i/cols)*h
+path(profile().map(([z,a])=>[x+8+(z+300)*((w-22)/600),y+4+(1-a/H)*(h-12)]),'#ffe1af');label(x+w/2,y+h*.39,i+1)}
+}else{
+for(let i=-1800;i<=1800;i+=100){line(pt(i,0,-1800),pt(i,0,1800));line(pt(-1800,0,i),pt(1800,0,i))}
+m+='<defs><linearGradient id="wood" x2="0.78" y2="1"><stop stop-color="#fff1c8"/><stop offset=".48" stop-color="#d9a260"/><stop offset="1" stop-color="#b67538"/></linearGradient><radialGradient id="shade"><stop stop-opacity=".29"/><stop offset="1" stop-opacity="0"/></radialGradient></defs><ellipse cx="430" cy="'+pt(0,0,0)[1]+'" rx="'+(W+290)*u*.62+'" ry="'+u*171+'" fill="url(#shade)"/>'
+function rib(x,col){
+let points=profile(),d=sin>0?D:-D,p=points.map(([z,y])=>pt(x-d/2,y,z)),q=points.map(([z,y])=>pt(x+d/2,y,z))
+path(p,'#915929')
+points.forEach(([z,y],i)=>{let j=(i+1)%points.length,shade=Math.floor(140+85*Math.cos(Math.atan2(points[j][1]-y,points[j][0]-z)))
+path([p[i],p[j],q[j],q[i]],col?'#47c9b5':'rgb('+shade+','+Math.round(shade*.73)+','+Math.round(shade*.44)+')','#714c31',.58)})
+path(q,col?'#83e4d1':'url(#wood)',col?'#007e78':'#71431e',1.05)
+for(let [z,y] of [[-192,.5],[177,.495],[-175,.035]]){let [a,b]=pt(x+d/2,H*y,z);m+='<circle cx="'+a+'" cy="'+b+'" r="'+(u*8)+'" fill="#634833" stroke="#e4bf89"/>'}
+}
+let count=view===1?1:n
+for(let j=0;j<count;j++){let index=sin>0?j:count-1-j;rib((index-(count-1)/2)*pitch*(view===2?1.65:1),selected===index)}
+if(view===0){let a=pt(-L/2,-42,288),b=pt(L/2,-42,288);line(a,b,'#167d83',1.4);for(let [x,y] of [a,b])line([x-3,y+6],[x+3,y-6],'#167d83',1.5);label((a[0]+b[0])/2,(a[1]+b[1])/2+21,L+' mm')}
+}
+function profile(){let a=[[-290,1],[-233,.99],[-159,.572],[-148,.55],[-120,.535],[96,.53],[193,.54],[224,.53],[248,.50],[259,.46],[275,.068],[267,.029],[242,0],[-212,0],[-222,.055],[-210,.069],[190,.069],[206,.085],[205,.405],[196,.44],[166,.456],[-148,.457],[-186,.467],[-211,.487],[-226,.53]]
+return a.map(([z,y])=>[z,y*H])}
+$('#model').innerHTML=m
+$('.tag').textContent=view===3?t('Layout concept only • not to scale/توزيع توضيحي فقط • غير مقياسي'):n+' × '+D+' mm   ·   '+t('Overall/العرض الناتج')+' '+L+' mm'
+$('.hint').textContent=view===3?t('Numbered profiles/مقاطع مرقمة'):t('Drag to rotate  ·  Scroll to zoom/اسحب للدوران  ·  عجلة الماوس للتكبير')
+}
+function scene(i){view=i;selected=-1;zoom=i===2?.83:1;yaw=i===1?-1.57:-.65;render()}
+function change(i,v){params[i]=+v;selected=-1;$('#v'+i).textContent=v+' mm';$('#count').textContent=num();draw()}
+function pick(i,j=-1){tab=i;active=j;$('dialog').close();render();if(j>=0)$('#ribbon').children[j].scrollIntoView({block:'nearest',inline:'center'})}
+function command(j){
+active=j
+if(tab===14&&[0,1,10,11,12].includes(j)){
+if(j===0)params[3]=0
+if(j===1&&!params[3])params[3]=12
+scene(j===10?2:j===12?1:0)
+}else{render();road(catalog[tab].phase,t(catalog[tab].tools[j]))}
+}
+function header(){document.documentElement.dir=ar?'rtl':'ltr';document.documentElement.lang=ar?'ar':'en'
+$('header').innerHTML='<div class="logo">Z</div><strong dir="ltr">ZAYED <b>STUDIO</b></strong><em>'+t('UNDER CONSTRUCTION/قيد البناء')+'</em><span class="grow optional" dir="ltr">RIB 01 &nbsp; · &nbsp; '+t('Parametric chair/كرسي شرائح')+'</span><input type="search" placeholder="'+t('Search tools …/ابحث عن أداة …')+'" oninput="search(this.value)" aria-label="Search"><button onclick="road()">'+t('Roadmap/خريطة الطريق')+'</button><button class="accent" onclick="ar=!ar;render()">'+(ar?'English':'العربية')+'</button>'}
+function render(){
+header();let c=catalog[tab]
+$('nav').innerHTML=catalog.map((x,i)=>btn(t(x.name),'pick('+i+')',i===tab)).join('')
+$('#ribbon').innerHTML=c.tools.map((s,j)=>btn(icon(j)+t(s),'command('+j+')',j===active)).join('')
+if(tab===14)for(let j of [0,1,10,11,12])$('#ribbon').children[j].classList.add('live');$('#ribbon').scrollLeft=0; $('nav .on').scrollIntoView({inline:'nearest',block:'nearest'})
+$('#tree').innerHTML='<h3>'+t('Model tree/شجرة التصميم')+'</h3><hr><b dir="ltr">⌄ &nbsp; RIB 01</b><br><br>'+['◇ Origin/◇ نقطة الأصل','⌁ Side sketch/⌁ المقطع الجانبي','▱ Rib body/▱ جسم الشريحة','▥ Linear array/▥ تكرار خطي','⬡ Assembly/⬡ التجميع','▤ Sheet layout/▤ توزيع اللوح'].map((s,i)=>btn(t(s),'scene('+[0,1,1,0,2,3][i]+')',[3,1,4,5][view]===i)).join('')+'<hr><h3>'+t('Parts/الأجزاء')+' · <b id="count">'+num()+'</b></h3>'+[0,1,2].map(i=>btn('<i>▧</i>'+t('Rib/شريحة')+' 0'+(i+1),'selected='+i+';draw()')).join('')+'<hr><small>'+t('Preview geometry only. No production files./مجسم توضيحي فقط. لا يُنتج ملفات تشغيل.')+'</small>'
+$('.views').innerHTML=['3D/مجسم','Profile/مقطع','Exploded/مفكك','Sheet/لوح'].map((v,i)=>btn(t(v),'scene('+i+')',i===view)).join('')
+$('.zoom').innerHTML=btn('−','scaleBy(.9)')+btn('⌂','scene(view)')+btn('+','scaleBy(1.1)')
+$('#props').innerHTML='<h3 class="spread">'+t('Chair parameters/أبعاد الكرسي')+'<b>mm</b></h3><hr><div class="spread">'+t('Plywood/خشب طبقات')+'<span class="warm">'+t('Demo/معاينة')+'</span></div>'+['Target width/العرض المستهدف','Height/الارتفاع','Thickness/السُمك','Gap/الفاصل'].map((s,i)=>'<label class="field"><span class="spread">'+t(s)+'<output dir="ltr" id="v'+i+'">'+params[i]+' mm</output></span><input type="range" min="'+[360,620,12,0][i]+'" max="'+[760,1040,30,40][i]+'" step="'+[5,5,1,1][i]+'" value="'+params[i]+'" oninput="change('+i+',this.value)"></label>').join('')+btn('↺ '+t('Reset example/إرجاع المثال'),'params=[500,850,18,12];scene(0)')+'<hr><b>'+t(c.name)+' · P'+c.phase+'</b><p>'+t(phases[c.phase][1])+'</p>'+btn(t('View milestone/تفاصيل المرحلة')+' ↗','road('+c.phase+')')
+$('#plan').innerHTML=phases.map((x,i)=>btn('<span>P'+String(i).padStart(2,'0')+'</span>'+title(i),'road('+i+')',i===c.phase)).join('')
+$('footer').innerHTML='<span>◉ &nbsp; '+t('● Live demo tools/● أدوات معاينة متاحة')+' &nbsp; v0.1</span><span class="grow"></span>'+catalog.length+' '+t('tabs/تبويب')+' · '+total+' '+t('planned commands/أمر بالخطة')+' &nbsp; | &nbsp; '+t('Local/محلي')+' &nbsp; · &nbsp; mm'
+draw()}
+function scaleBy(n){zoom=Math.min(2.7,Math.max(.45,zoom*n));draw()}
+let x0=null,svg=$('#model')
+svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);x0=e.clientX}
+svg.onpointermove=e=>{if(x0!==null&&view!==3){yaw=Math.max(-1.57,Math.min(1.57,yaw+(e.clientX-x0)/130));x0=e.clientX;draw()}}
+svg.onlostpointercapture=()=>x0=null
+svg.onwheel=e=>{if(view!==3){e.preventDefault();scaleBy(e.deltaY<0?1.1:.91)}}
+function modal(s,body){let d=$('dialog');d.innerHTML='<h3 class="spread">'+s+btn('✕',"$('dialog').close()")+'</h3>'+body;d.showModal();d.scrollTop=0}
+function road(i=-1,cmd=''){
+let ids=i<0?phases.map((_,k)=>k):[i]
+modal(cmd||t('Roadmap/خريطة الطريق'),(cmd?'<p class="warm">'+t('Planned command • no geometry executed/أمر ضمن الخطة • لم يتم تنفيذ عملية هندسية')+'</p>':'')+ids.map(k=>'<section class="'+(k===i?'on':'')+'"><b>P'+k+' · '+title(k)+'</b> &nbsp; '+(k===0?t('Preview available/المعاينة متاحة'):k===1?t('Engine trial tested/تجربة المحرك تمت'):t('Planned/مخطط'))+'<p>'+t(phases[k][1])+'</p>'+(k===1?'<a href="P1/Results.html" target="_blank">'+t('Measured results/نتائج الاختبار العملي')+'</a>':'')+catalog.map((c,j)=>c.phase===k?btn(t(c.name)+' ↗','pick('+j+')',true):'').join('')+'</section>').join('')+'<p>'+t('Live sample controls are in Slice. All other ribbon commands show their roadmap./الأوامر التجريبية في تبويب شرائح. باقي أوامر الشريط تعرض خطتها.')+'</p><a href="Plan.html" target="_blank">'+t('Project document/وثيقة المشروع')+'</a>')}
+function search(v){let box=$('#hits');if(box)box.remove();if(!v.trim())return;let s=''
+catalog.forEach((c,i)=>c.tools.forEach((a,j)=>{if((c.name+' '+a).toLowerCase().includes(v.trim().toLowerCase()))s+=btn(t(c.name)+' › '+t(a)+' · P'+c.phase,'pick('+i+','+j+')')}))
+box=document.createElement('div');box.id='hits';box.style='position:fixed;top:46px;inset-inline-end:12px;z-index:5;background:#172432;width:310px;max-height:66vh;overflow:auto;padding:10px;box-shadow:0 8px 28px #0004';box.innerHTML=s||t('No results/لا توجد نتائج');box.querySelectorAll('button').forEach(b=>b.style='display:block;padding:8px;width:100%;text-align:start');$('header').append(box)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')search('')})
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('header'))search('')})
+render()
+</script></html>

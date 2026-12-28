@@ -1,0 +1,199 @@
+from PySide6 import QtCore as C,QtWidgets as W,QtGui as G
+import math
+import vtkmodules.vtkRenderingOpenGL2, vtkmodules.vtkInteractionStyle
+from vtkmodules.qt.QVTKRenderWindowInteractor import QVTKRenderWindowInteractor
+from vtkmodules.vtkCommonCore import vtkPoints
+from vtkmodules.vtkCommonDataModel import vtkPolyData,vtkCellArray
+from vtkmodules.vtkFiltersCore import vtkPolyDataNormals
+from vtkmodules.vtkRenderingCore import vtkActor,vtkPolyDataMapper,vtkRenderer,vtkCellPicker
+Q=C.Qt
+def actor(points,cells,color,lines=False):
+    pts=vtkPoints()
+    for p in points:pts.InsertNextPoint(*p)
+    array=vtkCellArray()
+    for c in cells:
+        array.InsertNextCell(len(c))
+        for i in c:array.InsertCellPoint(i)
+    pd=vtkPolyData();pd.SetPoints(pts)
+    mapper=vtkPolyDataMapper()
+    if lines:
+        pd.SetLines(array);mapper.SetInputData(pd)
+    else:
+        pd.SetPolys(array)
+        normals=vtkPolyDataNormals();normals.SetInputData(pd)
+        normals.SetFeatureAngle(42);normals.ConsistencyOn()
+        mapper.SetInputConnection(normals.GetOutputPort())
+    ob=vtkActor();ob.SetMapper(mapper)
+    mat=ob.GetProperty();mat.SetColor(*color)
+    if lines:mat.LightingOff();mat.SetLineWidth(1.6)
+    else:
+        mat.SetInterpolationToPhong();mat.SetAmbient(.21);mat.SetDiffuse(.77);mat.SetSpecular(.32);mat.SetSpecularPower(36)
+    return ob
+def strokes(paths,color):
+    pts=[];cells=[]
+    for path in paths:
+        n=len(pts);pts.extend(path)
+        if len(pts)>n+1:cells.append(range(n,len(pts)))
+    return actor(pts,cells,color,True)
+class Canvas(QVTKRenderWindowInteractor):
+    picked=C.Signal(str,object)
+    drawn=C.Signal(str,object,object)
+    cursorInfo=C.Signal(str)
+    def __init__(self,parent):
+        super().__init__(parent)
+        self.setFocusPolicy(Q.StrongFocus)
+        self.setMouseTracking(True)
+        self.r=vtkRenderer()
+        self.GetRenderWindow().AddRenderer(self.r)
+        self.GetRenderWindow().SetMultiSamples(4)
+        self.r.SetBackground(.10,.14,.20);self.r.SetBackground2(.23,.29,.36);self.r.GradientBackgroundOn()
+        self.cam=self.r.GetActiveCamera();self.cam.ParallelProjectionOn()
+        self.items={};self.scene=[];self.preview=None;self.start=None;self.mode='';self.anchor=None;self.z=0;self.gridOn=True
+        self.frame=None;self.highlight=None;self.solidPreview=[];self.hidden=[]
+        self.grid=strokes([[(i,-500,0),(i,500,0)] for i in range(-500,501,10)]+[[(-500,i,0),(500,i,0)] for i in range(-500,501,10)],(.5,.62,.73))
+        self.grid.GetProperty().SetOpacity(.19);self.grid.GetProperty().SetLineWidth(1)
+        self.axes=[strokes([[(-500,0,0),(500,0,0)]],(.78,.31,.32)),strokes([[(0,-500,0),(0,500,0)]],(.16,.65,.49))]
+        self.bounds=(-80,160,-65,145,-20,40)
+    def draw(self):
+        self.r.ResetCameraClippingRange()
+        self.GetRenderWindow().Render()
+    def rebuild(self,objects,fit=True):
+        self.cancel();self.highlight=None;self.solidPreview=[];self.hidden=[]
+        self.r.RemoveAllViewProps();self.items={};self.scene=[]
+        bounds=[]
+        for o in objects:
+            s=o.Shape
+            if s.isNull():continue
+            bb=s.BoundBox
+            bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
+            tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
+            if s.Faces:
+                v,t=s.tessellate(.12)
+                points=[tuple(p) for p in v]
+                self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
+                a=actor(points,t,tint);self.r.AddActor(a);self.items[a]=o.Name
+            paths=[]
+            for e in s.Edges:
+                try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])
+                except Exception:pass
+            if paths:
+                a=strokes(paths,(.045,.15,.22) if s.Faces else (1,.71,.19))
+                self.r.AddActor(a);self.items[a]=o.Name
+        self.bounds=tuple((min if i%2==0 else max)(b[i] for b in bounds) for i in range(6)) if bounds else (-80,160,-65,145,-20,40)
+        for a in [self.grid]+self.axes:
+            a.PickableOff();a.SetVisibility(self.gridOn);self.r.AddActor(a)
+        if fit:self.view('iso' if bounds else 'top')
+        else:self.draw()
+    def view(self,kind):
+        if self.mode:self.cancel()
+        eye={'iso':(1,-1.4,1),'top':(0,0,1),'front':(0,-1,0),'right':(1,0,0)}.get(kind)
+        if eye:
+            self.cam.SetFocalPoint(0,0,0);self.cam.SetPosition(*eye)
+            self.cam.SetViewUp(*( (0,1,0) if kind=='top' else (0,0,1) ))
+        self.r.ResetCamera(self.bounds)
+        self.cam.SetParallelScale(max(2,self.cam.GetParallelScale()*.94))
+        self.draw()
+    def gridToggle(self):
+        self.gridOn=not self.gridOn
+        for a in [self.grid]+self.axes:a.SetVisibility(self.gridOn)
+        self.draw()
+    def xy(self,pos):
+        s=self.devicePixelRatioF()
+        return pos.x()*s,self.GetRenderWindow().GetSize()[1]-1-pos.y()*s
+    def world(self,pos):
+        r=self.r;r.SetWorldPoint(*self.cam.GetFocalPoint(),1);r.WorldToDisplay()
+        r.SetDisplayPoint(*self.xy(pos),r.GetDisplayPoint()[2]);r.DisplayToWorld()
+        x,y,z,w=r.GetWorldPoint()
+        return (x/w,y/w,z/w)
+    def translate(self,a,b):
+        delta=[x-y for x,y in zip(a,b)]
+        c=self.cam
+        c.SetFocalPoint(*[x+y for x,y in zip(c.GetFocalPoint(),delta)])
+        c.SetPosition(*[x+y for x,y in zip(c.GetPosition(),delta)])
+    def wheelEvent(self,e):
+        p=e.position();before=self.world(p)
+        self.cam.SetParallelScale(max(.05,min(1e6,self.cam.GetParallelScale()*1.17**(-e.angleDelta().y()/120))))
+        self.translate(before,self.world(p));self.draw();e.accept()
+    def point(self,p):
+        xyz=self.world(p)
+        if not self.frame:return tuple(round(n,1) for n in xyz[:2])
+        import FreeCAD as A
+        local=self.frame.inverse().multVec(A.Vector(*xyz))
+        return (round(local.x,1),round(local.y,1))
+    def highlightFace(self,face=None):
+        if self.highlight:self.r.RemoveActor(self.highlight)
+        self.highlight=None
+        if face is not None:
+            n=face.normalAt(0,0)
+            pts,tri=face.tessellate(.1)
+            self.highlight=actor([tuple(p+n*.015) for p in pts],tri,(1,.63,.15))
+            self.highlight.PickableOff();self.r.AddActor(self.highlight)
+        self.draw()
+    def showResult(self,shape=None,hide=()):
+        for a in self.solidPreview:self.r.RemoveActor(a)
+        for a in self.hidden:a.VisibilityOn()
+        self.solidPreview=[];self.hidden=[]
+        if shape is not None:
+            for a,name in self.items.items():
+                if name in hide:a.VisibilityOff();self.hidden.append(a)
+            pts,t=shape.tessellate(.1)
+            self.solidPreview=[actor([tuple(p) for p in pts],t,(.37,.81,.95)),
+                strokes([[tuple(p) for p in edge.discretize(Deflection=.15)] for edge in shape.Edges],(.04,.12,.15))]
+            for a in self.solidPreview:a.PickableOff();self.r.AddActor(a)
+        self.draw()
+    def begin(self,mode,z,frame=None):
+        self.cancel();self.frame=frame;self.z=z
+        if frame:
+            import FreeCAD as A
+            n=frame.Rotation.multVec(A.Vector(0,0,1))
+            up=frame.Rotation.multVec(A.Vector(0,1,0))
+            self.cam.SetFocalPoint(*frame.Base);self.cam.SetPosition(*(frame.Base+n*100))
+            self.cam.SetViewUp(*up);self.view('fit')
+            for a in [self.grid]+self.axes:a.VisibilityOff()
+        else:self.view('top')
+        self.mode=mode;self.setCursor(Q.CrossCursor);self.setFocus();self.draw()
+    def cancel(self):
+        if self.preview:self.r.RemoveActor(self.preview)
+        for a in [self.grid]+self.axes:a.SetVisibility(self.gridOn)
+        self.preview=None;self.anchor=None;self.mode='';self.start=None;self.unsetCursor();self.draw()
+    def mousePressEvent(self,e):
+        self.setFocus();p=e.position()
+        if self.mode and e.button()==Q.RightButton:self.cancel();return
+        self.start=self.last=p
+        if self.mode and e.button()==Q.LeftButton:self.anchor=self.point(p)
+    def mouseMoveEvent(self,e):
+        p=e.position()
+        if self.mode:
+            x,y=self.point(p)
+            self.cursorInfo.emit('U %.1f    V %.1f mm'%(x,y))
+        if self.start is None:return
+        if self.anchor:
+            u,v=self.anchor;z=self.z+.03
+            if self.mode=='Rectangle':pts=[(u,v,z),(x,v,z),(x,y,z),(u,y,z),(u,v,z)]
+            else:
+                r=math.hypot(x-u,y-v)
+                pts=[(u+r*math.cos(i*math.pi/48),v+r*math.sin(i*math.pi/48),z) for i in range(97)]
+            if self.preview:self.r.RemoveActor(self.preview)
+            if self.frame:
+                import FreeCAD as A
+                pts=[tuple(self.frame.multVec(A.Vector(i,j,.05))) for i,j,k in pts]
+            self.preview=strokes([pts],(1,.79,.12));self.r.AddActor(self.preview)
+        elif e.buttons() & Q.RightButton or e.modifiers() & Q.ShiftModifier:
+            self.translate(self.world(self.last),self.world(p))
+        elif not self.mode:
+            self.cam.Azimuth((self.last.x()-p.x())*.42);self.cam.Elevation((p.y()-self.last.y())*.42);self.cam.OrthogonalizeViewUp()
+        self.last=p;self.draw()
+    def mouseReleaseEvent(self,e):
+        if self.start is None:return
+        if self.anchor:
+            a=self.anchor;b=self.point(e.position());mode=self.mode;self.cancel()
+            if a!=b:self.drawn.emit(mode,a,b)
+        elif e.button()==Q.LeftButton and (e.position()-self.start).manhattanLength()<4:
+            pick=vtkCellPicker();pick.SetTolerance(.002);pick.Pick(*self.xy(e.position()),0,self.r)
+            self.picked.emit(self.items.get(pick.GetActor(),''),pick.GetPickPosition())
+        self.start=None
+    def keyPressEvent(self,e):
+        if e.key()==Q.Key_Escape:self.cancel()
+        elif e.key()==Q.Key_F:self.view('fit')
+        else:e.ignore()
+    def keyReleaseEvent(self,e):e.ignore()

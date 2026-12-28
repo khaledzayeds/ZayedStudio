@@ -1,0 +1,580 @@
+{
+ "tabs": [
+  [
+   0,
+   "File/ملف",
+   [
+    "New/جديد",
+    "Open/فتح",
+    "Save/حفظ",
+    "Save as/حفظ باسم",
+    "Import/استيراد",
+    "Export/تصدير",
+    "Undo/تراجع",
+    "Redo/إعادة",
+    "Preferences/إعدادات",
+    "Versions/الإصدارات"
+   ]
+  ],
+  [
+   2,
+   "Sketch/اسكتش",
+   [
+    "Line/خط",
+    "Polyline/خطوط متصلة",
+    "Rectangle/مستطيل",
+    "Circle/دائرة",
+    "Arc/قوس",
+    "Ellipse/بيضاوي",
+    "Polygon/مضلع",
+    "Spline/منحنى",
+    "Slot/مجرى",
+    "Dimension/أبعاد",
+    "Constraints/قيود",
+    "Coincident/تطابق",
+    "Parallel/توازي",
+    "Tangent/تماس",
+    "Equal/تساوي",
+    "Horizontal/أفقي",
+    "Vertical/رأسي",
+    "Perpendicular/تعامد",
+    "Construction/إنشائي",
+    "Project/إسقاط",
+    "Trim/قص",
+    "Extend/تمديد",
+    "Mirror/عكس",
+    "Finish/إنهاء"
+   ]
+  ],
+  [
+   3,
+   "Draw/رسم حر",
+   [
+    "Pen/قلم",
+    "Bézier/بيزيه",
+    "Freehand/يد حرّة",
+    "Nodes/عقد",
+    "Shape/تشكيل",
+    "Weld/لحام",
+    "Trim/قص",
+    "Intersect/تقاطع",
+    "Combine/دمج",
+    "Break apart/تفكيك",
+    "Smart fill/ملء ذكي",
+    "Contour/حدود",
+    "Offset/إزاحة",
+    "Blend/تدرج أشكال",
+    "Envelope/غلاف",
+    "Distort/تشويه",
+    "Clip mask/قناع",
+    "Trace/تتبع صورة",
+    "Align/محاذاة",
+    "Distribute/توزيع",
+    "Mirror/عكس",
+    "Array/مصفوفة",
+    "Symmetry/تناظر",
+    "Layers/طبقات"
+   ]
+  ],
+  [
+   3,
+   "Text/نصوص",
+   [
+    "Arabic text/نص عربي",
+    "Font/خطوط",
+    "On path/على مسار",
+    "To curves/تحويل لمنحنى",
+    "Weld letters/وصل حروف",
+    "Bridges/جسور",
+    "Dots/نقط منفصلة",
+    "Backing/خلفية",
+    "Name tag/ميدالية",
+    "Excel batch/دفعة إكسل"
+   ]
+  ],
+  [
+   3,
+   "Ornament/زخرفة",
+   [
+    "Islamic/هندسي إسلامي",
+    "Arabesque/أرابيسك",
+    "Mashrabiya/مشربية",
+    "Mandala/ماندالا",
+    "Voronoi/خلايا",
+    "Lattice/شبكات",
+    "Guilloché/تشابك",
+    "Halftone/تنقيط",
+    "Wave/موجة",
+    "Multi-layer/طبقات",
+    "String art/فن الخيط",
+    "Radial repeat/تكرار دائري",
+    "Border/إطار",
+    "Map to face/على وجه",
+    "Min width/أقل عرض"
+   ]
+  ],
+  [
+   2,
+   "Solid/مجسمات",
+   [
+    "Extrude/بثق",
+    "Cut/تفريغ",
+    "Revolve/دوران",
+    "Sweep/مسح",
+    "Loft/وصل مقاطع",
+    "Hole/ثقب",
+    "Fillet/تدوير",
+    "Chamfer/شطف",
+    "Shell/تجويف",
+    "Boolean/عمليات منطقية",
+    "Pattern/تكرار",
+    "Mirror/انعكاس",
+    "Plane/مستوى",
+    "Measure/قياس",
+    "Section/قطاع",
+    "Move section/نقل مقطع"
+   ]
+  ],
+  [
+   9,
+   "Surfaces/أسطح",
+   [
+    "NURBS/أسطح حرة",
+    "Patch/رقعة",
+    "Loft/وصل",
+    "Sweep/مسح",
+    "Trim/قص",
+    "Stitch/خياطة",
+    "Thicken/تسميك",
+    "Curvature/انحناء",
+    "Develop/قابلية الفرد",
+    "Ruled surface/سطح مسطر",
+    "Planar face/سطح مستو",
+    "Boundary Surface/سطح حدودي",
+    "Fill Surface/ملء سطح",
+    "Rhino link/ربط راينو"
+   ]
+  ],
+  [
+   9,
+   "Mesh Tools/أدوات الشبكات",
+   [
+    "Import mesh/تحميل شبكة",
+    "Sculpt/نحت",
+    "Subdivision/تقسيم ناعم",
+    "Modifiers/معدّلات",
+    "Deform/تشويه",
+    "Repair/إصلاح",
+    "Decimate/تبسيط",
+    "Remesh/شبكة جديدة",
+    "Blender link/ربط بليندر"
+   ]
+  ],
+  [
+   2,
+   "Parameters/متغيرات",
+   [
+    "Variables/متغيرات",
+    "Equations/معادلات",
+    "Table/جدول",
+    "Dependencies/علاقات",
+    "Variants/بدائل",
+    "Rebuild/تحديث"
+   ]
+  ],
+  [
+   9,
+   "Parametric Nodes/عُقد بارامترية",
+   [
+    "Inputs/مدخلات",
+    "Math/حساب",
+    "Geometry/هندسة",
+    "Repeat/تكرار",
+    "Connect/ربط",
+    "Group/مجموعة",
+    "Output/مخرج",
+    "Run/تشغيل",
+    "Slider/منزلق",
+    "Data tree/شجرة بيانات",
+    "Geometry nodes/عقد هندسية"
+   ]
+  ],
+  [
+   4,
+   "Wood/ألواح",
+   [
+    "Wood Base/لوح أساس",
+    "From Profile/من مقطع",
+    "From Face/من وجه",
+    "Board size/مقاس اللوح",
+    "Thickness/سمك",
+    "Grain/عروق",
+    "Kerf/عرض القطع",
+    "Materials/الخامات",
+    "Test coupon/عينة",
+    "Settings/ضبط"
+   ]
+  ],
+  [
+   4,
+   "Bend/ثني",
+   [
+    "Sketched Bend/ثني بخط",
+    "Add Bend/إضافة ثنية",
+    "End Flange/حافة",
+    "Edit Bend/تعديل",
+    "Reverse/عكس",
+    "Fold/طي",
+    "Unfold/فرد",
+    "Partial/فرد جزئي",
+    "Flat pattern/مسطح",
+    "Strip DXF/تصدير الشريحة",
+    "Variable R/نصف قطر متغير",
+    "Fixed side/الجانب الثابت"
+   ]
+  ],
+  [
+   4,
+   "Hinge/شقوق",
+   [
+    "Straight/مستقيم",
+    "Serpentine/متعرج",
+    "Morse/مورس",
+    "Hex/سداسي",
+    "Pitch/خطوة",
+    "Rows/صفوف",
+    "Margins/هوامش",
+    "Limits/حدود",
+    "Simulate/محاكاة"
+   ]
+  ],
+  [
+   5,
+   "Joints/تعشيق",
+   [
+    "Finger/أصابع",
+    "Tab & Slot/لسان وفتحة",
+    "Half lap/نصف خشب",
+    "Cross lap/تقاطع",
+    "Dovetail/ذيل حمامة",
+    "Snap fit/كبس",
+    "Dogbone/توسيع ركن",
+    "T-bone/ركن تي",
+    "Auto joint/تلقائي",
+    "Fit/خلوص",
+    "Connector/موصل"
+   ]
+  ],
+  [
+   6,
+   "Slice/شرائح",
+   [
+    "Stacked/متلاصقة",
+    "Spaced/متباعدة",
+    "Interlock/متقاطعة",
+    "Radial/شعاعية",
+    "Bent panels/ألواح مثنية",
+    "Hybrid/مدمجة",
+    "Axis/محور",
+    "Spacing/تباعد",
+    "Supports/دعامات",
+    "Numbering/ترقيم",
+    "Explode/تفكيك",
+    "Reassemble/تجميع",
+    "Sections/مقاطع"
+   ]
+  ],
+  [
+   5,
+   "Assembly/تجميع",
+   [
+    "Insert/إدراج",
+    "Ground/تثبيت",
+    "Mate/ربط",
+    "Distance/مسافة",
+    "Angle/زاوية",
+    "Hinge/مفصلة",
+    "Slider/منزلق",
+    "Interference/تداخل",
+    "Explode/تفكيك",
+    "Sequence/تسلسل",
+    "BOM/قائمة أجزاء",
+    "Guide PDF/دليل تركيب"
+   ]
+  ],
+  [
+   9,
+   "Motion/حركة",
+   [
+    "Gears/تروس",
+    "Rack/جريدة مسننة",
+    "Pulley/بكرة",
+    "Belt/سير",
+    "Cam/كامة",
+    "Axle/محور",
+    "Lock/قفل",
+    "Motor/محرك",
+    "Collision/تصادم",
+    "Play/تشغيل"
+   ]
+  ],
+  [
+   7,
+   "Nest/توزيع",
+   [
+    "Sheets/ألواح",
+    "Offcuts/بواقي",
+    "Quantity/كميات",
+    "Rotation/دوران",
+    "Grain lock/قفل العروق",
+    "Clearance/مسافات",
+    "Group material/حسب الخامة",
+    "Auto nest/توزيع آلي",
+    "Manual/يدوي",
+    "Yield/استغلال",
+    "Labels/ترقيم"
+   ]
+  ],
+  [
+   7,
+   "Laser/ليزر",
+   [
+    "Cut/قطع",
+    "Score/تحديد",
+    "Engrave/حفر",
+    "Photo/صورة",
+    "Kerf offset/تعويض القطع",
+    "Order/ترتيب",
+    "Open paths/خطوط مفتوحة",
+    "Duplicates/مكرر",
+    "Islands/أجزاء سائبة",
+    "Preview/معاينة",
+    "SVG/تصدير SVG",
+    "DXF/تصدير DXF"
+   ]
+  ],
+  [
+   8,
+   "CAM/تشغيل",
+   [
+    "Stock/خامة",
+    "Machine/ماكينة",
+    "Tool library/البنط",
+    "Origin/صفر",
+    "Profile/محيط",
+    "Pocket/جيب",
+    "Drill/تخريم",
+    "Tabs/روابط",
+    "Feeds/تغذية",
+    "Depth/عمق",
+    "Simulate/محاكاة",
+    "Post/معالج",
+    "G-code/كود تشغيل"
+   ]
+  ],
+  [
+   9,
+   "Render/إظهار",
+   [
+    "Materials/خامات",
+    "Texture/ملمس",
+    "Camera/كاميرا",
+    "Light/ضوء",
+    "Shadow/ظل",
+    "Scene/مشهد",
+    "Render/إخراج"
+   ]
+  ],
+  [
+   7,
+   "Cost/تكلفة",
+   [
+    "Sheet cost/ثمن لوح",
+    "Time/زمن",
+    "Waste/هالك",
+    "Labor/عمالة",
+    "Overhead/مصروفات",
+    "Margin/هامش",
+    "Quote/تسعير"
+   ]
+  ],
+  [
+   6,
+   "Library/مكتبة",
+   [
+    "Boxes/علب",
+    "Lanterns/فوانيس",
+    "Furniture/أثاث",
+    "Signs/يافطات",
+    "Models/مجسمات",
+    "Games/ألعاب",
+    "Gifts/هدايا",
+    "Patterns/زخارف",
+    "Templates/قوالب",
+    "My parts/قطعي"
+   ]
+  ],
+  [
+   10,
+   "AI/مساعد",
+   [
+    "Prompt/وصف",
+    "Reference/صورة",
+    "Dimensions/أبعاد ناقصة",
+    "Plan/خطوات",
+    "Review/مراجعة",
+    "Approve/اعتماد",
+    "History/السجل",
+    "Local files/محلي",
+    "Sync/مزامنة"
+   ]
+  ],
+  [
+   2,
+   "Advanced Modeling/نمذجة متقدمة",
+   [
+    "Loft/وصل مقاطع",
+    "Sweep/مسح",
+    "Revolve/دوران",
+    "Move section/نقل مقطع",
+    "Loft example/مثال مقاطع",
+    "Guide rails/منحنيات توجيه",
+    "Multi sweep/مسح متعدد",
+    "Revolve cut/قطع دوراني",
+    "Loft cut/قطع بالمقاطع",
+    "Sweep cut/قطع بالمسار"
+   ]
+  ],
+  [
+   2,
+   "Curves/منحنيات",
+   [
+    "Spline 3D/سبلاين ثلاثي",
+    "Bezier/بيزيه",
+    "Polyline 3D/خطوط ثلاثية",
+    "Edit points/تعديل النقاط",
+    "3D Sketch/اسكتش ثلاثي",
+    "Helix/حلزون",
+    "Project curve/إسقاط منحنى",
+    "Blend/وصل ناعم",
+    "Offset curve/إزاحة منحنى",
+    "Curvature comb/مشط الانحناء"
+   ]
+  ],
+  [
+   9,
+   "Organic Modeling/تشكيل عضوي",
+   [
+    "SubD/تقسيم سطحي",
+    "Cage Edit/قفص تحكم",
+    "Twist/لف",
+    "Bend mesh/ثني شبكة",
+    "Taper/تدرج",
+    "Lattice warp/تشويه شبكي",
+    "Crease/حافة حادة",
+    "Flow on surface/تشكيل على سطح"
+   ]
+  ],
+  [
+   9,
+   "Sculpt/نحت",
+   [
+    "Brush/فرشاة",
+    "Grab/سحب",
+    "Smooth/تنعيم",
+    "Inflate/نفخ",
+    "Pinch/قرص",
+    "Mask/قناع",
+    "Symmetry/تناظر"
+   ]
+  ],
+  [
+   6,
+   "Generative Design/تصميم توليدي",
+   [
+    "Attractor/نقطة جذب",
+    "Field/حقل",
+    "Seed/بذرة",
+    "Constraints/قيود التوليد",
+    "Alternatives/بدائل التصميم",
+    "Compare/مقارنة"
+   ]
+  ],
+  [
+   6,
+   "Panelization/تقسيم الأسطح",
+   [
+    "UV grid/شبكة السطح",
+    "Quad panels/ألواح رباعية",
+    "Triangles/مثلثات",
+    "Flatness/استواء",
+    "Seams/فواصل",
+    "Label panels/ترقيم الألواح",
+    "Flatten panels/فرد الألواح"
+   ]
+  ]
+ ],
+ "phases": [
+  [
+   "Studio shell/واجهة الاستوديو",
+   "Navigate both languages, search commands and adjust the chair preview offline./تنقّل باللغتين وابحث عن الأوامر وغيّر معاينة الكرسي بدون اتصال."
+  ],
+  [
+   "Engine trial/اختيار المحرك",
+   "Compare FreeCAD and OCCT with one plate, holes, a changed dimension and a STEP round trip./قارن فري كاد والمحرك المباشر بلوح وثقوب وتعديل بُعد وإعادة فتح ملف ستيب."
+  ],
+  [
+   "Parametric CAD/رسم هندسي",
+   "Constrain a sketch, extrude, save, reopen and rebuild three sizes without lost references./قيّد اسكتش وابثقه واحفظه وأعد فتحه وغيّر ثلاثة مقاسات بلا فقد مراجع."
+  ],
+  [
+   "Vector & Arabic/رسم وزخرفة",
+   "Edit a rosette and an Arabic name on a face, check loose islands and export paths./عدّل وردة واسمًا عربيًا على وجه وافحص الأجزاء السائبة وصدّر المسارات."
+  ],
+  [
+   "Panels & bends/ألواح وثني",
+   "Test a line bend, reverse, flatten and refold with consistent length on L, U and S./اختبر مركز الثنية والعكس والفرد والطي وثبات الطول في أشكال L وU وS."
+  ],
+  [
+   "Assembly/تركيب",
+   "Update a six-sided lantern, test joint clearance, collisions and assembly steps./عدّل فانوسًا سداسيًا وراجع خلوص الوصلات والتداخل وخطوات التركيب."
+  ],
+  [
+   "Slicing/شرائح",
+   "Generate numbered ribs for a chair and a lamp, then reconstruct both from parts./استخرج شرائح مرقمة لكرسي وأباجورة وأعد تجميع النموذجين من القطع."
+  ],
+  [
+   "Laser & nesting/ليزر وتوزيع",
+   "Pack two materials with grain and clearance, verify scale, operation layers and cost./وزّع خامتين مع العروق والخلوص وتحقق من المقياس وطبقات التشغيل والتكلفة."
+  ],
+  [
+   "CNC/تشغيل رقمي",
+   "Simulate profiles, pockets and drilling against a specific machine and tool set./حاكِ المحيط والجيوب والثقوب لماكينة وبنط محددة وراجع مساراتها."
+  ],
+  [
+   "Form & motion/تشكيل وحركة",
+   "Test mesh exchange, procedural shapes, gear motion and lamp shadows./اختبر تبادل الشبكات والتوليد بالعقد وحركة التروس وظلال الأباجورة."
+  ],
+  [
+   "AI & release/مساعد وإصدار",
+   "Review generated operations, offline recovery, optional sync, licenses and installer./راجع أوامر المساعد والاسترجاع المحلي والمزامنة الاختيارية والتراخيص والتثبيت."
+  ]
+ ],
+ "icons": [
+  "M3 6L12 2L21 6V18L12 22L3 18Z M3 6L12 10L21 6M12 10V22",
+  "M3 5H21V19H3Z M7 5V19M12 5V19M17 5V19",
+  "M3 12H21M12 3V21M4 4L20 20M4 20L20 4M6 12A6 6 0 1 0 18 12A6 6 0 1 0 6 12",
+  "M3 19V10L12 3L21 10V19Z M3 10H21M8 10V19M16 10V19",
+  "M3 4H9V11Q9 15 14 15H21V21H14Q3 21 3 11Z",
+  "M3 18L10 4H21L14 18Z M6 21H18L22 12",
+  "M12 2V22M2 12H22M4 9L2 12L4 15M20 9L22 12L20 15",
+  "M2 5V19M22 5V19M6 12H18M9 9L6 12L9 15M15 9L18 12L15 15",
+  "M4 4H20V8H4Z M8 8V21M16 8V21M6 21H18",
+  "M3 6H20M3 12H20M3 18H20M8 4V8M13 10V14M17 16V20",
+  "M4 5H10V11H4Z M14 13H20V19H14Z M12 4H21V11M12 20H3V13",
+  "M3 4L12 9L21 4V15L12 20L3 15Z M12 9V20M3 9L12 14L21 9",
+  "M3 12L12 7L21 12L12 17Z M3 6L12 1L21 6M3 18L12 23L21 18",
+  "M4 19Q6 3 20 5M3 17H7V21H3Z M17 3H21V7H17Z",
+  "M4 4H20V20H4ZM4 12H20M12 4V20"
+ ]
+}

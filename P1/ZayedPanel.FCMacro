@@ -1,0 +1,143 @@
+# -*- coding: utf-8 -*-
+# Zayed Studio • P1 • open a fresh copy of the validated sample
+from pathlib import Path
+import os,sys,traceback,json,shutil,time
+import FreeCAD as App, FreeCADGui as Gui, Part
+from PySide import QtCore,QtGui,QtWidgets
+root=Path(os.environ.get('ZAYED_TRIAL',r'E:\Codex2\ZayedStudio\P1'))
+testing=os.environ.get('ZAYED_CHECK')=='1'
+logfile=root/'gui-test.log' if testing else root/'gui.log'
+def log(s):
+    with logfile.open('a',encoding='utf-8') as f:
+        print(s,file=f,flush=True)
+log('Start '+str(App.Version()[:3]))
+class PanelUI(QtWidgets.QDockWidget):
+    def __init__(self,d):
+        super().__init__('Zayed Studio  •  P1',Gui.getMainWindow())
+        self.setObjectName('ZayedTrialPanel')
+        self.doc=d
+        self.ar=True
+        host=QtWidgets.QWidget()
+        self.setWidget(host)
+        self.box=QtWidgets.QVBoxLayout(host)
+        self.lang=QtWidgets.QPushButton()
+        self.lang.clicked.connect(self.switch)
+        self.heading=QtWidgets.QLabel()
+        self.heading.setStyleSheet('font-size:16px;font-weight:bold')
+        self.length=QtWidgets.QDoubleSpinBox()
+        self.length.setRange(55,600)
+        self.length.setSuffix(' mm')
+        self.length.setValue(260)
+        self.length.setSingleStep(10)
+        self.length.valueChanged.connect(self.preview)
+        self.drawing=QtWidgets.QLabel()
+        self.drawing.setAlignment(QtCore.Qt.AlignCenter)
+        self.info=QtWidgets.QLabel()
+        self.commit=QtWidgets.QPushButton()
+        self.commit.setStyleSheet('background:#127869;color:white;padding:9px')
+        self.commit.clicked.connect(self.apply)
+        self.reset=QtWidgets.QPushButton()
+        self.reset.clicked.connect(self.cancel)
+        self.state=QtWidgets.QLabel()
+        self.state.setWordWrap(True)
+        for w in (self.lang,self.heading,self.length,self.drawing,self.info,self.commit,self.reset,self.state):self.box.addWidget(w)
+        self.box.addStretch()
+        self.refresh()
+    def switch(self,*_):
+        self.ar=not self.ar
+        self.refresh()
+    def refresh(self):
+        a=self.ar
+        self.widget().setLayoutDirection(QtCore.Qt.RightToLeft if a else QtCore.Qt.LeftToRight)
+        self.lang.setText('English' if a else 'العربية')
+        self.heading.setText('طول اللوح التجريبي' if a else 'Trial panel length')
+        self.commit.setText('تطبيق على المجسم' if a else 'Apply to model')
+        self.reset.setText('إلغاء المعاينة' if a else 'Cancel preview')
+        self.preview()
+    def preview(self,*_):
+        L=self.length.value()
+        im=QtGui.QPixmap(246,138)
+        im.fill(QtGui.QColor('#eaf0f4'))
+        p=QtGui.QPainter(im)
+        try:
+            p.setRenderHint(QtGui.QPainter.Antialiasing)
+            k=min(222/L,1.9)
+            x=123-k*L/2
+            p.setPen(QtGui.QColor('#64482e'))
+            p.setBrush(QtGui.QColor('#efbb7c'))
+            p.drawRect(QtCore.QRectF(x,69-30*k,k*L,k*60))
+            p.setBrush(QtGui.QColor('#eaf0f4'))
+            for off in [20,L-20]:p.drawEllipse(QtCore.QPointF(x+k*off,69),k*3,k*3)
+        finally:p.end()
+        self.drawing.setPixmap(im)
+        self.info.setText('X = 20, %.2f mm    |   Ø 6 mm'%(L-20))
+        self.state.setText('معاينة مسطحة فقط • السُمك 3 مم' if self.ar else 'Flat preview only • 3 mm thick')
+    def cancel(self,*_):
+        if App.ActiveDocument!=self.doc:return
+        self.length.setValue(self.doc.ZayedPanel.Shape.BoundBox.XLength)
+        self.preview()
+    def apply(self,*_):
+        d=self.doc
+        if App.ActiveDocument!=d:
+            self.state.setText('ارجع للمستند التجريبي' if self.ar else 'Activate the trial document')
+            return
+        L=self.length.value()
+        d.openTransaction('Zayed • resize panel')
+        try:
+            d.Outline.setDatum(10,L)
+            d.recompute()
+            s=d.ZayedPanel.Shape
+            centers=sorted(f.Surface.Center.x for f in s.Faces if isinstance(f.Surface,Part.Cylinder))
+            if not s.isValid() or len(centers)!=2 or abs(centers[1]-L+20)>.001 or abs(s.BoundBox.XLength-L)>.001:
+                raise ValueError('Geometry mismatch')
+            d.commitTransaction()
+        except Exception as e:
+            d.abortTransaction()
+            self.state.setText(str(e))
+            log(traceback.format_exc())
+            return
+        self.state.setText('تم تعديل المجسم' if self.ar else 'Model updated')
+        Gui.activeDocument().activeView().fitAll()
+def launch():
+    stamp=str(time.time_ns())
+    sample=root/('Sample-'+stamp+'.FCStd')
+    shutil.copyfile(root/'Panel.FCStd',sample)
+    d=App.openDocument(str(sample))
+    d.UndoMode=1
+    for o in d.Objects:o.ViewObject.Visibility=o==d.ZayedPanel
+    d.ZayedPanel.ViewObject.ShapeColor=(0.91,0.68,0.38)
+    Gui.activeDocument().activeView().viewAxonometric()
+    Gui.activeDocument().activeView().fitAll()
+    main=Gui.getMainWindow()
+    panel=PanelUI(d)
+    main.addDockWidget(QtCore.Qt.RightDockWidgetArea,panel)
+    panel.show()
+    panel.raise_()
+    Gui.ZayedTrialDock=panel
+    log('loaded '+d.Name)
+    if testing:
+        try:
+            panel.length.setValue(301)
+            panel.reset.click()
+            assert abs(panel.length.value()-260)<.001
+            assert abs(d.ZayedPanel.Shape.BoundBox.XLength-260)<.001
+            panel.lang.click()
+            assert panel.commit.text()=='Apply to model'
+            panel.length.setValue(320)
+            panel.commit.click()
+            assert abs(d.ZayedPanel.Shape.BoundBox.XLength-320)<.001
+            panel.lang.click()
+            d.undo()
+            d.recompute()
+            assert abs(d.ZayedPanel.Shape.BoundBox.XLength-260)<.001
+            panel.cancel()
+            Gui.activeDocument().activeView().fitAll()
+            log('PASS cancel, EN, apply 320, AR, undo 260')
+            def capture():
+                Gui.activeDocument().activeView().fitAll()
+                Gui.updateGui()
+                log('image '+str(main.grab().save(str(root/'FreeCAD-preview.png'))))
+            QtCore.QTimer.singleShot(3500,capture)
+        except Exception:log(traceback.format_exc())
+try:launch()
+except Exception:log(traceback.format_exc())

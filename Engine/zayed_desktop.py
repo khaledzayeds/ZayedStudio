@@ -1,0 +1,459 @@
+"""Standalone Qt + VTK application. No FreeCADGui, workbench or macros."""
+import sys,os,traceback,math,json,tempfile,subprocess
+from pathlib import Path
+from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
+Q=C.Qt
+ROOT=Path(__file__).resolve().parents[1]
+W.QApplication.setApplicationName('Zayed Studio')
+app=W.QApplication(sys.argv[:1])
+app.setStyle('Fusion')
+app.setWindowIcon(G.QIcon())
+import FreeCAD as A,Part,Sketcher
+from sketch_mouse import Pencil
+import face_ops as O
+from depth_dialog import Depth
+import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
+from studio_view import Canvas
+assert not A.GuiUp
+style="""
+QWidget{background:#182433;color:#e3ebf4;font:13px 'Segoe UI'}
+QLabel#logo{color:#63e3d1;font-size:16px;font-weight:700;padding:4px 12px}
+QLabel#title{color:#89acc9;font-size:12px;font-weight:600;padding:5px}
+QFrame#bar{background:#182433;border-bottom:1px solid #314258}
+QPushButton{border:1px solid transparent;background:#26384b;border-radius:4px;padding:6px 10px}
+QPushButton:hover{background:#365671;border-color:#587b94}
+QPushButton:checked,QPushButton#action{background:#4ed3be;color:#0c2630;font-weight:600}
+QPushButton#action:hover{background:#8ff1dd}
+QPushButton#tab{background:transparent;border-radius:0;color:#aec4d8;padding:6px 14px}
+QPushButton#tab:checked{background:#233b50;color:#70f4d9;border-bottom:2px solid #4ed3be}
+QPushButton#tab:hover{background:#2b4358}
+QTreeWidget,QDoubleSpinBox,QLineEdit,QComboBox,QPlainTextEdit,QSpinBox{background:#101b29;border:1px solid #344960;padding:4px;border-radius:4px;selection-background-color:#216c89}
+QTreeWidget::item{height:28px;padding:1px}
+QTreeWidget::item:selected{background:#214e66;color:white}
+QTreeWidget::item:hover{background:#283d52}
+QScrollArea{border:none}
+QSplitter::handle{background:#304055}
+QStatusBar{color:#b0cde1}
+QToolTip{background:white;color:#172533}
+"""
+def row(parent):
+    w=W.QFrame();w.setObjectName('bar')
+    lay=W.QHBoxLayout(w);lay.setContentsMargins(6,4,6,4);lay.setSpacing(4)
+    parent.addWidget(w)
+    return lay
+def clear(layout):
+    while layout.count():
+        w=layout.takeAt(0).widget()
+        if w:w.hide();w.deleteLater()
+def title(s):
+    v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
+def working(o):
+    return O.linked(o) or o.TypeId in (M.SK,M.PAD,M.CUT) or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+def visible(d):
+    used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
+    return [o for o in d.Objects if working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
+class Studio(W.QMainWindow):
+    def __init__(self,test=False):
+        super().__init__()
+        self.face=None;self.pending=None;self.support=None
+        self.win=self;self.testing=test;self.ar=True;self.d=None;self.dirty=False;self.current='';self.tab=0
+        self.jobs=[];self.setWindowTitle('Zayed Studio')
+        logo=G.QPixmap(64,64);logo.fill(G.QColor('#102a39'))
+        p=G.QPainter(logo);p.setPen(G.QColor('#5de5cb'));p.setFont(G.QFont('Segoe UI',35,700));p.drawText(logo.rect(),Q.AlignCenter,'Z');p.end()
+        self.setWindowIcon(G.QIcon(logo))
+        self.setStyleSheet(style)
+        center=W.QWidget();self.setCentralWidget(center)
+        lay=W.QVBoxLayout(center);lay.setContentsMargins(0,0,0,0);lay.setSpacing(0)
+        self.head=row(lay);self.tabs=row(lay);self.actions=row(lay)
+        self.split=W.QSplitter()
+        lay.addWidget(self.split,1)
+        self.tools=W.QWidget();self.split.addWidget(self.tools)
+        self.tools.setMinimumWidth(198);self.tools.setMaximumWidth(320)
+        side=W.QVBoxLayout(self.tools);side.setContentsMargins(9,9,9,9)
+        self.treeTitle=title('');side.addWidget(self.treeTitle)
+        self.tree=W.QTreeWidget();self.tree.setHeaderHidden(True);self.tree.setIndentation(12)
+        self.tree.itemClicked.connect(lambda i,k:self.run(lambda:self.pick(i.data(0,Q.UserRole))))
+        side.addWidget(self.tree,1)
+        self.meta=title('');side.addWidget(self.meta)
+        pane=W.QWidget();self.split.addWidget(pane)
+        mid=W.QVBoxLayout(pane);mid.setContentsMargins(0,0,0,0);mid.setSpacing(0)
+        self.views=row(mid)
+        self.v=Canvas(pane);self.pencil=Pencil(self);mid.addWidget(self.v,1)
+        self.v.picked.connect(lambda name,p:self.run(lambda:self.chooseFace(name,p)))
+        self.v.drawn.connect(lambda mode,a,b:self.run(lambda:self.profile(mode,a,b)))
+        self.v.cursorInfo.connect(lambda s:self.statusBar().showMessage(s,1500))
+        self.inspector=W.QScrollArea();self.inspector.setWidgetResizable(True)
+        self.inspector.setMinimumWidth(212);self.inspector.setMaximumWidth(335)
+        props=W.QWidget();self.inspector.setWidget(props);self.fields=W.QVBoxLayout(props)
+        self.split.addWidget(self.inspector)
+        self.split.setSizes([215,910,235]);self.split.setCollapsible(1,False)
+        self.shell()
+        for k,fn in [('Ctrl+N',self.new),('Ctrl+O',self.open),('Ctrl+S',self.save),('Ctrl+Z',lambda:self.history(False)),('Ctrl+Y',lambda:self.history(True)),('F',lambda:self.v.view('fit')),('1',lambda:self.v.view('front')),('7',lambda:self.v.view('top')),('3',lambda:self.v.view('right'))]:
+            G.QShortcut(G.QKeySequence(k),self).activated.connect(lambda fn=fn:self.run(fn))
+    def t(self,s):return s.split('/',1)[-1 if self.ar else 0]
+    def run(self,fn):
+        try:return fn()
+        except Exception as e:
+            traceback.print_exc()
+            if self.testing:raise
+            W.QMessageBox.warning(self,'Zayed Studio',str(e)[:600])
+    def doc(self):return self.d
+    def item(self):return self.d.getObject(self.current) if self.d and self.current else None
+    def button(self,lay,label,fn,name=''):
+        b=W.QPushButton(self.t(label));b.setObjectName(name)
+        b.clicked.connect(lambda checked=False:self.run(fn));lay.addWidget(b);return b
+    def spin(self,val,low=-1e6,angle=False):
+        w=W.QDoubleSpinBox();w.setLocale(C.QLocale.c());w.setRange(low,1e6);w.setDecimals(4);w.setValue(val)
+        w.setSuffix('°' if angle else '');w.setLayoutDirection(Q.LeftToRight);return w
+    def shell(self):
+        for l in (self.head,self.tabs,self.views,self.actions):
+            clear(l);l.parentWidget().setLayoutDirection(Q.RightToLeft if self.ar else Q.LeftToRight)
+        self.tools.setLayoutDirection(Q.RightToLeft if self.ar else Q.LeftToRight)
+        self.inspector.setLayoutDirection(self.tools.layoutDirection())
+        self.split.setLayoutDirection(self.tools.layoutDirection())
+        self.treeTitle.setText(self.t('PROJECT   /شجرة التصميم'))
+        logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
+        for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
+        self.head.addStretch()
+        self.head.addWidget(title(self.t('PREVIEW   0.5/نسخة تجريبية   0.5')))
+        self.button(self.head,'العربية/English',self.language)
+        self.choices=[]
+        for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
+            b=self.button(self.tabs,label,lambda i=i:self.ribbon(i),'tab')
+            b.setCheckable(True);self.choices.append(b)
+        self.tabs.addStretch()
+        self.button(self.tabs,'Loft example/مثال Loft',lambda:self.load(ROOT/'Loft.FCStd',True))
+        for label,k in [('ISO','iso'),('Top/علوي','top'),('Front/أمامي','front'),('Right/جانبي','right'),('Fit  F/احتواء  F','fit')]:
+            self.button(self.views,label,lambda k=k:self.v.view(k))
+        self.views.addStretch()
+        self.button(self.views,'Grid/شبكة',self.v.gridToggle)
+        self.button(self.views,'Panels/اللوحات',self.panels)
+        self.ribbon(self.tab)
+        self.statusBar().showMessage(self.t('Drag to orbit   •   Right drag to pan   •   Wheel to zoom   •   F to fit   •   mm/اسحب للدوران   •   اسحب باليمين للتحريك   •   العجلة للتقريب   •   F للاحتواء   •   مم'))
+    def panels(self):
+        on=self.tools.isHidden()
+        self.tools.setVisible(on);self.inspector.setVisible(on)
+    def language(self):
+        self.ar=not self.ar;self.shell();self.meta.setText('mm    •    '+str(len(self.v.scene))+self.t(' meshes/ شبكات'));self.populate()
+    def ribbon(self,i):
+        self.tab=i
+        for j,b in enumerate(self.choices):b.setChecked(j==i)
+        clear(self.actions);self.buttons={}
+        def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=self.button(self.actions,label,fn,'action' if hot else '')
+        if i==0:
+            add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
+            add('Move section/نقل مقطع',self.moveSketch)
+            add('Smart Dimension/بُعد ذكي',self.pencil.smart)
+        if i==1:
+            add('Line/خط',lambda:self.pencil.start('Line'),True)
+            add('Arc/قوس',lambda:self.pencil.start('Arc'))
+            add('Rectangle/مستطيل',lambda:self.begin('Rectangle'))
+            add('Circle/دائرة',lambda:self.begin('Circle'))
+            add('Snap/التقاط',self.pencil.toggle)
+            self.buttons['Snap'].setCheckable(True);self.buttons['Snap'].setChecked(self.pencil.snap)
+            add('Smart Dimension/بُعد ذكي',self.pencil.smart)
+            add('Back/تراجع',self.pencil.back)
+            add('Finish/إنهاء',self.pencil.finish)
+            add('Cancel/إلغاء',lambda:self.pencil.stop() if self.pencil.active else self.v.cancel())
+        for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
+            add(m+'/'+U.names[m],lambda m=m:self.form(m))
+        if i==4:
+            add('New sheet/صاج جديد',lambda:self.create(S.create),True)
+            add('New box/علبة جديدة',lambda:self.create(B.create))
+            add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
+            add('Cost/تكلفة',self.price)
+        if i in (4,5):add('DXF',self.dxf)
+        if i==5:
+            add('Blender .blend/ملف Blender',self.blend,True)
+            for ext in ('STEP','STL'):add(ext,lambda ext=ext:self.export(ext))
+        self.actions.addStretch()
+    def confirm(self):
+        if not self.dirty:return True
+        b=W.QMessageBox
+        answer=b.question(self,'Zayed Studio',self.t('Save changes?/حفظ التغييرات؟'),b.Save|b.Discard|b.Cancel,b.Cancel)
+        return answer==b.Discard or (answer==b.Save and self.save())
+    def closeEvent(self,e):
+        if self.pencil.active:
+            if W.QMessageBox.question(self,'Zayed Studio',self.t('Discard unfinished sketch?/تجاهل الرسم الجاري؟'))!=W.QMessageBox.Yes:
+                e.ignore();return
+            self.pencil.stop()
+        if self.jobs:
+            self.statusBar().showMessage(self.t('Wait for Blender to finish/انتظر انتهاء Blender'))
+            e.ignore();return
+        if self.confirm():self.v.Finalize();e.accept()
+        else:e.ignore()
+    def install(self,d,example=False):
+        self.v.cancel();self.pending=None
+        old=self.d;self.d=d;self.d.UndoMode=1;self.example=example;self.dirty=False
+        self.current='';self.refresh(True)
+        if old and old.Name!=d.Name:A.closeDocument(old.Name)
+    def create(self,fn):
+        if self.confirm():self.install(fn())
+    def new(self):
+        if self.confirm():self.install(A.newDocument('Part'));self.ribbon(1)
+    def open(self):
+        path=W.QFileDialog.getOpenFileName(self,'Zayed Studio',str(ROOT),'Project (*.FCStd *.fcstd);;STEP (*.step *.stp)')[0]
+        if path:self.load(Path(path))
+    def load(self,path,example=False):
+        if not self.confirm():return
+        if path.suffix.lower() in ('.step','.stp'):
+            shape=Part.read(str(path))
+            if shape.isNull():raise ValueError('Empty STEP')
+            d=A.newDocument('Import');d.addObject('Part::Feature','Imported').Shape=shape;example=True
+        else:
+            if self.d and self.d.FileName and Path(self.d.FileName).resolve()==path.resolve():
+                self.v.view('iso');return
+            d=A.openDocument(str(path))
+        d.recompute();self.install(d,example);self.ribbon(0)
+    def output(self,ext):
+        fn=W.QFileDialog.getSaveFileName(self,'Zayed Studio',str(ROOT/(self.d.Label+'.'+ext)),ext+' (*.'+ext+')')[0]
+        if fn and not fn.lower().endswith('.'+ext.lower()):fn+='.'+ext
+        return fn
+    def save(self,copy=False):
+        path=self.output('FCStd') if copy or self.example or not self.d.FileName else self.d.FileName
+        if not path:return False
+        self.d.recompute();F.check(self.d);O.validate(self.d)
+        if self.d.FileName==path:self.d.save()
+        else:self.d.saveAs(path)
+        self.example=False;self.dirty=False;self.caption();return True
+    def caption(self):
+        self.setWindowTitle('Zayed Studio   •   '+self.d.Label+(' *' if self.dirty else ''))
+    def history(self,redo):
+        if redo:self.d.redo()
+        else:self.d.undo()
+        self.current='';self.changed()
+    def changed(self,o=None):
+        self.dirty=True
+        if o:self.current=o.Name
+        self.refresh()
+    def refresh(self,fit=False):
+        self.d.recompute()
+        objects=[o for o in self.d.Objects if working(o)]
+        self.v.rebuild(visible(self.d),fit)
+        self.tree.clear();self.nodes={}
+        for o in objects:
+            n=W.QTreeWidgetItem(self.tree,[o.Label])
+            n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
+        if not self.item() and objects:self.current=objects[-1].Name
+        self.meta.setText('mm    •    '+str(len(self.v.scene))+self.t(' meshes/ شبكات'))
+        self.pick(self.current);self.caption()
+    def chooseFace(self,name,point):
+        self.pick(name)
+        o=self.item()
+        if not o or not (o.TypeId in (M.PAD,M.CUT) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
+        try:sub=O.nearest(o,point)
+        except ValueError as e:
+            self.statusBar().showMessage(str(e),5000);return
+        self.face=(o.Name,sub)
+        self.v.highlightFace(o.Shape.getElement(sub))
+        self.statusBar().showMessage(o.Label+'  •  '+sub+'   '+self.t('Draw a rectangle or circle/ارسم مستطيل أو دائرة'))
+        self.ribbon(1)
+        self.populate()
+    def pick(self,name):
+        self.face=None;self.pending=None
+        if self.v.mode:self.v.cancel()
+        if self.v.highlight:self.v.highlightFace()
+        self.current=name or ''
+        if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
+        else:self.tree.clearSelection()
+        self.populate()
+    def populate(self):
+        f=self.fields;clear(f)
+        o=self.item()
+        f.addWidget(title(self.t('PROPERTIES    •    mm/الخصائص    •    مم')))
+        self.inputs={}
+        if not o:
+            self.button(f,'Start sketch/ابدأ اسكتش',lambda:self.ribbon(1),'action')
+            f.addStretch();return
+        f.addWidget(W.QLabel(o.Label))
+        if self.face:
+            f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
+            self.button(f,'Hole profile/ارسم دائرة للقطع',lambda:self.onFace(True,'Circle'),'action')
+            self.button(f,'Boss profile/ارسم مستطيل للبثق',lambda:self.onFace(False,'Rectangle'))
+        def field(k,label,val):
+            f.addWidget(title(self.t(label)))
+            w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
+        if o.TypeId in (M.SK,M.PAD,M.CUT):
+            if o.TypeId==M.SK:
+                self.button(f,'Smart Dimension/بُعد ذكي',self.pencil.smart,'action')
+                rel=[c.Type for c in o.Constraints if c.Type in ('Coincident','Horizontal','Vertical')]
+                if rel:f.addWidget(title('  ·  '.join(self.t(k)+' × '+str(rel.count(k.split('/')[0])) for k in ['Coincident/تطابق','Horizontal/أفقي','Vertical/رأسي'] if k.split('/')[0] in rel)))
+            for i,n,v,ang in M.dimensions(o):
+                field(i,{'Width':'Width/عرض','Height':'Height/ارتفاع','CenterX':'Center X/مركز X','CenterY':'Center Y/مركز Y','Diameter':'Diameter/قطر','Length':'Length/طول','Depth':'Depth/عمق'}.get(n,n),v)
+                self.button(f,'Apply/تطبيق',lambda i=i,ang=ang:self.resizeDim(o,i,ang))
+            if o.TypeId==M.SK:
+                self.button(f,'Extrude/بثق',lambda:self.solid(False),'action')
+                self.button(f,'Cut/قطع',lambda:self.solid(True))
+        elif O.linked(o):
+            if not o.AllDepth:
+                field('Depth','Depth/العمق',o.Depth.Value)
+                self.button(f,'Apply/تطبيق',lambda:self.editDepth(o),'action')
+            self.button(f,o.Section.Name,lambda:self.pick(o.Section.Name))
+        elif F.ours(o):
+            self.button(f,'Edit/تعديل',lambda:self.form(o.Operation,o),'action')
+            for s in o.Sources:self.button(f,s.Name,lambda s=s:self.pick(s.Name))
+        elif S.sheet(self.d):
+            for k,label,v in zip(S.FIELDS,P.labels,S.values(o)):field(k,label,v)
+            self.button(f,'Apply/تطبيق',lambda:self.bend(o.Flat),'action')
+        elif self.d.getObject('BoxParameters'):
+            p=self.d.BoxParameters
+            for k in ('Width','Thickness','Kerf'):field(k,k,getattr(p,k).Value)
+            self.button(f,'Apply/تطبيق',self.changeBox,'action')
+        if hasattr(o,'Shape') and not o.Shape.isNull():
+            f.addWidget(title('%.2f mm²'%o.Shape.Area))
+            if o.Shape.Solids:f.addWidget(title('%.2f mm³'%o.Shape.Volume))
+        f.addStretch()
+    def resizeDim(self,o,i,ang):
+        M.resize(o,i,self.inputs[i].value(),ang);self.changed(o)
+    def editDepth(self,o):
+        n=self.inputs['Depth'].value()
+        O.shape(o.Section,o.Target,o.Subtract,n,o.ReverseDir,False)
+        with M.transaction(self.d,'Depth'):
+            o.Depth=n;self.d.recompute();O.validate(self.d)
+        self.changed(o)
+    def onFace(self,cut,mode):
+        self.begin(mode)
+        self.pending=cut
+    def begin(self,mode):
+        if S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start a new part/افتح بارت جديد'))
+        self.pending=None;self.support=None
+        b=M.bodies(self.d);seq=M.features(b[0]) if b else []
+        if self.face:self.support=(self.d.getObject(self.face[0]),self.face[1])
+        elif seq:self.support=M.topface(seq[-1])
+        if self.support:
+            obj,sub=self.support
+            face=obj.Shape.getElement(sub)
+            if not isinstance(face.Surface,Part.Plane):raise ValueError(self.t('Pick a flat face/اختار وجه مستوٍ'))
+            self.v.highlightFace(face)
+            self.v.begin(mode,0,O.frame(face))
+        else:self.v.begin(mode,0)
+    def profile(self,mode,a,b):
+        x,y=a;u,v=b
+        if mode=='Rectangle' and min(abs(x-u),abs(y-v))<.01:return
+        pending=self.pending
+        obj,sub=self.support or (None,None)
+        external=obj and obj.TypeId not in (M.PAD,M.CUT)
+        s=self.d.addObject(M.SK,'Sketch') if external else M.sketch(self.d)
+        try:
+            with M.transaction(self.d,'Sketch'):
+                if obj:
+                    s.AttachmentSupport=[(obj,[sub])]
+                    s.MapMode='FlatFace';self.d.recompute()
+                    frame=self.v.frame
+                    rotation=s.Placement.Rotation.inverted().multiply(frame.Rotation)
+                    s.AttachmentOffset=A.Placement(A.Vector(),rotation)
+                    self.d.recompute()
+                    inv=s.Placement.inverse()
+                    p,q=[inv.multVec(frame.multVec(A.Vector(i,j,0))) for i,j in (a,b)]
+                    x,y,u,v=p.x,p.y,q.x,q.y
+                if mode=='Circle':M.profile(s,'circle',(x,y,math.hypot(x-u,y-v)*2))
+                else:
+                    x0,y0=min(x,u),min(y,v)
+                    pts=[A.Vector(i,j,0) for i,j in [(x0,y0),(max(x,u),y0),(max(x,u),max(y,v)),(x0,max(y,v))]]
+                    for i in range(4):s.addGeometry(Part.LineSegment(pts[i],pts[(i+1)%4]),False)
+                    for i in range(4):
+                        s.addConstraint(Sketcher.Constraint('Coincident',i,2,(i+1)%4,1))
+                        s.addConstraint(Sketcher.Constraint('Horizontal' if i%2==0 else 'Vertical',i))
+                    for name,args in [('Width',('Distance',0,abs(x-u))),('Height',('Distance',1,abs(y-v))),('X',('DistanceX',0,1,x0)),('Y',('DistanceY',0,1,y0))]:
+                        s.renameConstraint(s.addConstraint(Sketcher.Constraint(*args)),name)
+                    self.d.recompute()
+                    if not s.FullyConstrained:raise ValueError('Sketch constraints')
+        except Exception:
+            self.d.removeObject(s.Name);self.d.recompute();raise
+        self.changed(s);self.ribbon(0)
+        if pending is not None:self.solid(pending)
+    def solid(self,cut,length=None):
+        s=self.item()
+        if not s or s.TypeId!=M.SK:
+            if self.face:return self.onFace(cut,'Circle' if cut else 'Rectangle')
+            self.ribbon(1)
+            self.statusBar().showMessage(self.t('Select a flat face or sketch first/اختار وجه مستوٍ أو اسكتش الأول'),8000)
+            return
+        reverse=through=False
+        if length is None:
+            self.v.view('iso')
+            dlg=Depth(self,s,cut)
+            if not dlg.exec():return
+            length,reverse,through=dlg.params()
+        o=O.apply(s,cut,length,reverse,through);self.changed(o);self.v.view('iso')
+    def moveSketch(self):
+        s=self.item()
+        if not s or s.TypeId!=M.SK:raise ValueError(self.t('Select sketch/اختار اسكتش'))
+        p=s.Placement.Base
+        val,ok=W.QInputDialog.getDouble(self,'Zayed Studio','Z mm',p.z,-1e5,1e5,3)
+        if ok:F.move(s,A.Vector(p.x,p.y,val));self.changed(s);self.v.view('iso')
+    def form(self,m,o=None):
+        if S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start new part/افتح بارت جديد'))
+        dlg=U.FormDialog(self,m,o)
+        if dlg.exec():
+            self.changed(dlg.resultObject);self.v.view('iso')
+    def changeBox(self):
+        with M.transaction(self.d,'Box'):
+            for k,w in self.inputs.items():
+                if w.value()<0:raise ValueError(k)
+                setattr(self.d.BoxParameters,k,w.value())
+            self.d.recompute()
+            list(B.contours(self.d))
+        self.changed();self.v.view('fit')
+    def bend(self,flat):
+        o=S.sheet(self.d)
+        if not o:raise ValueError(self.t('Open sheet/افتح صاج'))
+        vals=[self.inputs[k].value() for k in S.FIELDS] if 'Gauge' in self.inputs else S.values(o)
+        S.change(o,vals,flat);self.changed(o);self.v.view('top' if flat else 'iso')
+    def price(self):
+        if P.Pricing(self).exec():self.changed()
+    def dxf(self):
+        if not self.d.getObject('BoxParameters') and not S.sheet(self.d):raise ValueError(self.t('Sheet and box only/متاح للصاج والعلبة'))
+        fn=self.output('dxf')
+        if fn:
+            if S.sheet(self.d):S.export(S.sheet(self.d),fn)
+            else:B.export(self.d,fn)
+    def export(self,ext):
+        objects=[o.Shape for o in visible(self.d) if o.Shape.Faces]
+        if not objects:raise ValueError('No faces')
+        fn=self.output(ext)
+        if fn:
+            sh=Part.makeCompound(objects)
+            if ext=='STEP':sh.exportStep(fn)
+            else:sh.exportStl(fn)
+    def blend(self):
+        if not self.v.scene:raise ValueError('No mesh')
+        bins=sorted(Path(os.environ['ProgramFiles'],'Blender Foundation').glob('Blender */blender.exe'))
+        if not bins:raise ValueError('Blender missing')
+        fn=self.output('blend')
+        if not fn:return
+        tmp=tempfile.TemporaryDirectory()
+        src=Path(tmp.name)/'mesh.json'
+        src.write_text(json.dumps(self.v.scene),encoding='utf8')
+        job=C.QProcess(app)
+        env=C.QProcessEnvironment.systemEnvironment()
+        for k in ('PYTHONPATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','PYTHONHOME'):env.remove(k)
+        job.setProcessEnvironment(env)
+        job.setProcessChannelMode(C.QProcess.MergedChannels)
+        def done(code,*_):
+            msg=bytes(job.readAll()).decode('utf8','replace')
+            ok=code==0 and 'BLEND PASS' in msg
+            self.statusBar().showMessage(fn if ok else 'Blender error',15000)
+            if not ok:print(msg,flush=True)
+            tmp.cleanup();self.jobs.remove(job);job.deleteLater()
+        job.finished.connect(done);self.jobs.append(job)
+        self.statusBar().showMessage('Blender …')
+        job.start(str(bins[-1]),['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',str(ROOT/'Engine'/'blend_export.py'),'--',str(src),fn])
+def main(test=False):
+    w=Studio(test)
+    w.resize(int(app.primaryScreen().availableGeometry().width()*.9),int(app.primaryScreen().availableGeometry().height()*.9))
+    w.show()
+    def maximize():
+        w.showMaximized()
+        w.v.Initialize()
+    C.QTimer.singleShot(0,maximize)
+    def start():
+        try:
+            w.load(ROOT/'Loft.FCStd',True)
+            print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
+            if test:
+                from chain_test import run
+                run(w)
+        except Exception:traceback.print_exc()
+    C.QTimer.singleShot(150,start)
+    return app.exec()

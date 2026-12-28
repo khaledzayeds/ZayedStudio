@@ -1,0 +1,42 @@
+# -*- coding: utf-8 -*-
+import os,sys,traceback,time
+from pathlib import Path
+import FreeCAD as App,FreeCADGui as Gui
+from PySide import QtCore
+folder=Path(os.environ['ZAYED_P2'])
+sys.path[:0]=[str(folder),str(folder.parent/'Engine'),str(folder.parent)]
+sys.dont_write_bytecode=True
+def startStudio():
+    try:
+        App.ParamGet('User parameter:BaseApp/Preferences/View').SetBool('UseNavigationAnimations',False)
+        Gui.activateWorkbench('SketcherWorkbench')
+        (folder/'commands.txt').write_text('\n'.join(sorted(Gui.listCommands())),encoding='utf8')
+        import studio
+        Gui.zayedStudio=studio.Studio()
+        Gui.zayedStudio.new()
+        if os.getenv('ZAYED_TEST')=='layout':
+            sys.path.insert(0,str(folder.parent/'Tests'))
+            import layout_test
+            QtCore.QTimer.singleShot(1500,lambda:layout_test.run(Gui.zayedStudio))
+        if os.getenv('ZAYED_TEST')=='forms':
+            sys.path.insert(0,str(folder.parent/'Tests'))
+            import forms_gui
+            QtCore.QTimer.singleShot(1500,lambda:forms_gui.run(Gui.zayedStudio))
+        if os.getenv('ZAYED_TEST')=='sheet':
+            sys.path.insert(0,str(folder.parent/'Tests'))
+            import sheet_form
+            QtCore.QTimer.singleShot(1300,lambda:sheet_form.run(Gui.zayedStudio))
+        if os.getenv('ZAYED_TEST')=='box':
+            sys.path.insert(0,str(folder.parent/'Tests'))
+            import box_form
+            QtCore.QTimer.singleShot(1000,lambda:box_form.run(Gui.zayedStudio))
+        if os.getenv('ZAYED_TEST')=='pointer':
+            import pointertest
+            QtCore.QTimer.singleShot(1800,lambda:pointertest.run(Gui.zayedStudio))
+        if os.getenv('ZAYED_TEST')=='yes':
+            import verify
+            QtCore.QTimer.singleShot(1600,lambda:verify.run(Gui.zayedStudio))
+    except Exception:
+        (folder/'startup-error.txt').write_text(traceback.format_exc(),encoding='utf8')
+        App.Console.PrintError(traceback.format_exc())
+QtCore.QTimer.singleShot(800,startStudio)

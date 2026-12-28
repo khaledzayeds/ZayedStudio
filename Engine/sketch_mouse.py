@@ -1,0 +1,204 @@
+from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
+import math
+import FreeCAD as A, Part, model as M
+import face_ops as O, sketch_chain as K
+from studio_view import strokes
+Q=C.Qt
+
+class Pencil(C.QObject):
+    def __init__(self,w):
+        super().__init__(w)
+        self.w=w;self.v=w.v;self.v.installEventFilter(self)
+        self.active=False;self.snap=True;self.overlays=[];self.hidden=[]
+    def message(self,s):
+        self.w.statusBar().showMessage(s)
+    def lock(self,on):
+        self.active=on
+        w=self.w
+        for part in (w.head,w.tabs,w.views):part.parentWidget().setEnabled(not on)
+        for part in (w.tree,w.inspector):part.setEnabled(not on)
+        for key,b in w.buttons.items():
+            b.setEnabled(not on or key in ('Line','Arc','Snap','Finish','Back','Cancel','Smart Dimension'))
+        for key in ('Line','Arc','Smart Dimension'):
+            if key in w.buttons:
+                w.buttons[key].setCheckable(True)
+                w.buttons[key].setChecked(on and self.tool==key)
+        for shortcut in w.findChildren(G.QShortcut):
+            shortcut.setEnabled(not on)
+        self.v.setFocus()
+    def start(self,tool):
+        if not self.active:
+            self.w.begin(tool)
+            self.segs=[];self.first=None;self.tip=None;self.end=None;self.external=[]
+            if self.w.support:
+                obj,sub=self.w.support
+                inv=self.v.frame.inverse()
+                for v in obj.Shape.getElement(sub).Vertexes:
+                    p=inv.multVec(v.Point);self.external.append((p.x,p.y))
+            self.v.highlightFace()
+        elif self.tool=='Smart Dimension':
+            self.stop();return self.start(tool)
+        self.end=None;self.tool=tool;self.lock(True);self.update()
+    def toggle(self):
+        self.snap=not self.snap
+        self.w.buttons['Snap'].setChecked(self.snap)
+        if self.active:self.v.setFocus()
+    def tol(self):
+        return self.v.cam.GetParallelScale()*2/max(1,self.v.height())
+    def snapped(self,pos):
+        pt=self.v.point(pos);eps=9*self.tol()
+        if not self.snap or W.QApplication.keyboardModifiers() & Q.AltModifier:return pt,''
+        targets=[((0.,0.),'Origin/الأصل')]+[(p,'Vertex/رأس') for p in self.external]
+        if self.first is not None:targets.insert(0,(self.first,'Close/إغلاق'))
+        targets.extend((seg[1],'End/نهاية') for seg in self.segs)
+        targets.extend((((a[0]+b[0])/2,(a[1]+b[1])/2),'Midpoint/منتصف') for a,b,m in self.segs if m is None)
+        hit,label=min(targets,key=lambda t:math.dist(t[0],pt))
+        if math.dist(pt,hit)<=eps:return hit,self.w.t(label)
+        x,y=pt
+        def align(i,q):
+            best=min((p[i] for p,_ in targets),key=lambda k:abs(k-q))
+            if abs(best-q)<eps:return best
+            k=round(q/10)*10
+            if self.v.gridOn and not self.v.frame and abs(q-k)<self.tol()*4:return k
+            return q
+        if self.tip is not None and self.end is None:
+            a,b=self.tip
+            if abs(y-b)<=eps and abs(x-a)>eps:return (align(0,x),b),self.w.t('Horizontal/أفقي')
+            if abs(x-a)<=eps and abs(y-b)>eps:return (a,align(1,y)),self.w.t('Vertical/رأسي')
+        grid=(10*round(x/10),10*round(y/10))
+        if self.v.gridOn and not self.v.frame and math.dist(grid,pt)<4*self.tol():return grid,self.w.t('Grid/شبكة')
+        return pt,''
+    def add(self,paths,rgb,width=2):
+        if not paths:return
+        frame=self.v.frame
+        def world(pt):
+            v=A.Vector(*pt,max(.08,self.tol()*.15))
+            return tuple(frame.multVec(v) if frame else v)
+        a=strokes([[world(p) for p in path] for path in paths],rgb)
+        a.GetProperty().SetLineWidth(width);a.PickableOff()
+        self.v.r.AddActor(a);self.overlays.append(a)
+    def reset(self):
+        for a in self.overlays:self.v.r.RemoveActor(a)
+        self.overlays=[]
+    def update(self,pos=None):
+        self.reset()
+        self.add([K.path(*s) for s in self.segs],(.26,.95,.88),3)
+        tip=self.w.t('Click start/اختار البداية') if self.tip is None else self.w.t('Click end/اختار النهاية')
+        if self.end is not None:tip=self.w.t('Click to set curvature/حدّد انحناء القوس')
+        if pos is not None:
+            p,label=self.snapped(pos);x,y=p;r=self.tol()*5
+            self.add([[(x-r,y-r),(x+r,y-r),(x+r,y+r),(x-r,y+r),(x-r,y-r)]],(1,.57,.16) if label else (.9,.93,1))
+            if self.tip is not None:
+                try:
+                    if self.end is not None:
+                        self.add([K.path(self.tip,self.end,p)],(1,.8,.24))
+                        tip+='   R %.2f mm'%K.arc(self.tip,self.end,p)[2]
+                    else:
+                        self.add([[self.tip,p]],(1,.8,.24))
+                        tip+='   %.2f mm'%math.dist(self.tip,p)
+                except ValueError:pass
+            tip+='    '+label+'    X %.1f   Y %.1f'%(x,y)
+        self.message(tip+'    •    '+self.w.t('Backspace undo   ·   Enter finish/تراجع Backspace    ·    إنهاء Enter'))
+        self.v.draw()
+    def click(self,pos):
+        if self.tool=='Smart Dimension':return self.edit(pos)
+        pt,label=self.snapped(pos)
+        if self.tip is None:self.first=self.tip=pt
+        elif math.dist(pt,self.tip)<.001:return
+        elif self.tool=='Arc' and self.end is None:self.end=pt
+        else:
+            if self.end is not None:
+                K.arc(self.tip,self.end,pt)
+                self.segs.append((self.tip,self.end,pt));self.tip=self.end;self.end=None
+            else:self.segs.append((self.tip,pt,None));self.tip=pt
+            if self.tip==self.first:
+                if len(self.segs)==2 and all(m is None for a,b,m in self.segs):
+                    self.segs.pop();self.tip=self.segs[-1][1];return
+                return self.finish()
+        self.update(pos)
+    def back(self):
+        if not self.active:return
+        if self.tool=='Smart Dimension':return self.stop()
+        if self.end is not None:self.end=None
+        elif self.segs:self.tip=self.segs.pop()[0]
+        else:self.first=self.tip=None
+        self.update()
+    def stop(self):
+        if not self.active:return
+        self.reset()
+        for a in self.hidden:a.VisibilityOn()
+        self.hidden=[];self.lock(False);self.v.cancel()
+        self.message(self.w.t('Ready/جاهز'))
+    def finish(self):
+        if not self.active:return
+        if self.tool=='Smart Dimension':return self.stop()
+        if self.end is not None:raise ValueError(self.w.t('Set the arc curvature first/حدد انحناء القوس الأول'))
+        if not self.segs:return self.stop()
+        w=self.w
+        s=K.build(w.d,w.support,self.v.frame,self.segs)
+        self.stop();w.changed(s);w.ribbon(0)
+        self.message(w.t('Closed profile/محيط مغلق') if s.Shape.Wires and s.Shape.Wires[0].isClosed() else w.t('Open profile/مسار مفتوح'))
+    def smart(self):
+        if self.active:
+            if self.tool=='Smart Dimension':return self.stop()
+            self.finish()
+        w=self.w;s=w.item()
+        if not s or s.TypeId!=M.SK:
+            self.message(w.t('Select a sketch in the tree first/اختار اسكتش من الشجرة الأول'));return
+        w.ribbon(1)
+        self.tool='Smart Dimension';self.sk=s;self.lock(True)
+        self.v.begin(self.tool,0,s.Placement)
+        self.hidden=[a for a in self.v.items if a.GetVisibility()]
+        for a in self.hidden:a.VisibilityOff()
+        self.paths={}
+        for i,g in enumerate(s.Geometry):
+            if s.getConstruction(i) or not isinstance(g,(Part.LineSegment,Part.Circle,Part.ArcOfCircle)):continue
+            self.paths[i]=[(p.x,p.y) for p in g.toShape().discretize(Deflection=.04)]
+        if not self.paths:
+            self.stop();raise ValueError('No supported geometry')
+        self.hover(None)
+    def hover(self,pos):
+        self.reset();self.add(list(self.paths.values()),(.27,.93,.88),3)
+        self.hit=None
+        if pos is not None:
+            x,y=self.v.point(pos)
+            def dist(a,b):
+                u,v=b[0]-a[0],b[1]-a[1]
+                t=max(0,min(1,((x-a[0])*u+(y-a[1])*v)/max(1e-16,u*u+v*v)))
+                return math.hypot(a[0]+t*u-x,a[1]+t*v-y)
+            err,i=min((min(dist(a,b) for a,b in zip(path,path[1:])),i) for i,path in self.paths.items())
+            if err<10*self.tol():
+                self.hit=i
+                self.add([self.paths[i]],(1,.65,.16),5)
+        if self.hit is not None:
+            kind,value,_=K.measure(self.sk,self.hit)
+            self.message('%s    %.3f mm'%(kind,value))
+        else:self.message(self.w.t('Click line, arc or circle   ·   Esc exits/اضغط على خط أو قوس أو دائرة   ·   خروج Esc'))
+        self.v.draw()
+    def edit(self,pos):
+        self.hover(pos)
+        if self.hit is None:return
+        i=self.hit;kind,value,_=K.measure(self.sk,i)
+        name=self.w.t({'Distance':'Length/الطول','Radius':'Radius/نصف القطر','Diameter':'Diameter/القطر'}.get(kind,kind))
+        n,ok=W.QInputDialog.getDouble(self.w,'Smart Dimension',name+'   mm',value,.001,1e5,3)
+        if not ok:return
+        K.dimension(self.sk,i,n)
+        self.stop();self.w.changed(self.sk)
+    def eventFilter(self,obj,e):
+        if not self.active:return False
+        t=e.type();E=C.QEvent
+        if t==E.MouseMove:
+            if self.tool=='Smart Dimension':self.hover(e.position())
+            else:self.update(e.position())
+            return True
+        if t==E.MouseButtonPress:
+            if e.button()==Q.LeftButton:self.w.run(lambda:self.click(e.position()))
+            elif e.button()==Q.RightButton:self.back()
+            return True
+        if t in (E.MouseButtonRelease,E.MouseButtonDblClick):return True
+        if t==E.KeyPress:
+            if e.key()==Q.Key_Escape:self.stop()
+            if e.key() in (Q.Key_Enter,Q.Key_Return):self.w.run(self.finish)
+            if e.key()==Q.Key_Backspace:self.back()
+            return True
+        return False
