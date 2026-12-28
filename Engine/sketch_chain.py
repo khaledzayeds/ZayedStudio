@@ -70,6 +70,7 @@ def measure(s,i):
     elif isinstance(g,Part.Circle):kind,val='Diameter',g.Radius*2
     else:raise ValueError('Select line, arc or circle')
     for j,c in enumerate(s.Constraints):
+        if c.Name.startswith('Gap'):continue
         if c.Type not in ('Distance','DistanceX','DistanceY','Radius','Diameter') or c.First!=i or not s.getDriving(j):continue
         if c.Type==kind or (kind=='Distance' and c.Type in ('DistanceX','DistanceY') and c.FirstPos in (1,2) and c.Second==i):
             return c.Type,abs(c.Value),j
