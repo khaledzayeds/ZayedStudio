@@ -1,5 +1,5 @@
 from PySide6 import QtCore as C,QtWidgets as W,QtGui as G
-import math
+import math, wood, wood_view
 from dimensions import Notes
 import vtkmodules.vtkRenderingOpenGL2, vtkmodules.vtkInteractionStyle
 from vtkmodules.qt.QVTKRenderWindowInteractor import QVTKRenderWindowInteractor
@@ -71,11 +71,14 @@ class Canvas(QVTKRenderWindowInteractor):
             bb=s.BoundBox
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
+            board=wood.base(o)
+            if board:tint=wood.materials.get(board.BoardMaterial,tint)
             if s.Faces:
                 v,t=s.tessellate(.12)
                 points=[tuple(p) for p in v]
                 self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
                 a=actor(points,t,tint);self.r.AddActor(a);self.items[a]=o.Name
+                if board:wood_view.shade(a,board,points)
             paths=[]
             for e in s.Edges:
                 try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])

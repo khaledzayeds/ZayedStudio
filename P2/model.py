@@ -65,7 +65,7 @@ def profile(s,kind,values):
     if not s.FullyConstrained:raise ValueError('Constraint error • راجع الأبعاد')
 def features(b):
     return [f for f in b.Group if f.TypeId in (PAD,CUT)]
-def solid(s,cut,length,reverse=False,through=False):
+def solid(s,cut,length,reverse=False,through=False,configure=None):
     b=owner(s)
     if not b or not s.GeometryCount:raise ValueError('Closed sketch required • ارسم محيط مقفول')
     prev=features(b)
@@ -81,6 +81,7 @@ def solid(s,cut,length,reverse=False,through=False):
         f.Length=length
         if cut and through:f.Type='ThroughAll'
         f.Reversed=reverse
+        if configure:configure(f)
         d.recompute()
         check(b)
         if (old-f.Shape.Volume if cut else f.Shape.Volume-old)<1e-7:

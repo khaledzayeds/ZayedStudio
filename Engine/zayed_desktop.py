@@ -12,6 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
+import wood
 import face_ops as O
 from depth_dialog import Depth
 import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
@@ -117,7 +118,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.7/نسخة تجريبية   0.7')))
+        self.head.addWidget(title(self.t('PREVIEW   0.8/نسخة تجريبية   0.8')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -148,6 +149,7 @@ class Studio(W.QMainWindow):
         def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=self.button(self.actions,label,fn,'action' if hot else '')
         if i==0:
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
+            add('Wood Base/لوح خشب',self.board)
             add('Move section/نقل مقطع',self.moveSketch)
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
         if i==1:
@@ -169,6 +171,7 @@ class Studio(W.QMainWindow):
         for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
+            add('Wood Base/لوح خشب',self.board)
             add('New sheet/صاج جديد',lambda:self.create(S.create),True)
             add('New box/علبة جديدة',lambda:self.create(B.create))
             add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
@@ -292,7 +295,9 @@ class Studio(W.QMainWindow):
         def field(k,label,val):
             f.addWidget(title(self.t(label)))
             w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
-        if o.TypeId in (M.SK,M.PAD,M.CUT):
+        if wood.tagged(o):
+            self.boardFields(o)
+        elif o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
                 state=E.state(o)
                 status=self.t({'free':'Under Defined/غير مكتمل التقييد','fixed':'Fully Defined/مقيّد بالكامل','error':'Constraint error/تعارض قيود'}[state])
@@ -332,6 +337,46 @@ class Studio(W.QMainWindow):
             f.addWidget(title('%.2f mm²'%o.Shape.Area))
             if o.Shape.Solids:f.addWidget(title('%.2f mm³'%o.Shape.Volume))
         f.addStretch()
+    def board(self):
+        o=wood.source(self.item())
+        self.pick(o.Name)
+        if wood.tagged(o):return
+        clear(self.fields)
+        self.inputs={}
+        self.fields.addWidget(title(self.t('WOOD BASE    •    mm/لوح خشب    •    مم')))
+        self.fields.addWidget(W.QLabel(o.Label))
+        self.boardFields(o)
+        self.button(self.fields,'Cancel/إلغاء',self.populate)
+        self.fields.addStretch()
+    def boardFields(self,o):
+        f=self.fields
+        f.addWidget(title(self.t('Material/الخامة')))
+        combo=W.QComboBox()
+        for key,ar in zip(wood.materials,['إم دي إف','أبلكاش بتولا','بلوط','جوز']):
+            combo.addItem(ar if self.ar else key,key)
+        if wood.tagged(o):combo.setCurrentIndex(combo.findData(o.BoardMaterial))
+        self.inputs['Material']=combo
+        f.addWidget(combo)
+        def spin(k,label,val,low,high):
+            f.addWidget(title(self.t(label)))
+            w=self.spin(val,low,k=='Grain')
+            w.setMaximum(high)
+            self.inputs[k]=w
+            f.addWidget(w)
+            return w
+        thickness=spin('Thickness','Thickness/السُمك',o.Length.Value if o.TypeId==M.PAD else 3,.0001,1e6)
+        angle=spin('Grain','Grain angle/زاوية العروق',getattr(o,'GrainAngle',0),0,180)
+        def update():angle.setEnabled(combo.currentData()!='MDF')
+        combo.currentIndexChanged.connect(update)
+        update()
+        kerf=spin('Kerf','Kerf   ·   DXF only/عرض القطع   ·   DXF فقط',o.ToolKerf.Value if wood.tagged(o) else 0,0,10)
+        def apply():
+            p=wood.apply(o,combo.currentData(),thickness.value(),angle.value(),kerf.value())
+            self.changed(p)
+            if o.TypeId==M.SK:self.v.view('iso')
+        self.boardApply=self.button(f,'Apply/تطبيق',apply,'action')
+        if wood.tagged(o):
+            self.button(f,self.t('Edit profile/تعديل المحيط'),lambda:self.pick(o.Profile[0].Name))
     def align(self,o):
         self.v.begin('Align',0,o.Placement)
         self.v.cancel();self.v.notes.set(o);self.v.draw()
@@ -435,10 +480,13 @@ class Studio(W.QMainWindow):
     def price(self):
         if P.Pricing(self).exec():self.changed()
     def dxf(self):
-        if not self.d.getObject('BoxParameters') and not S.sheet(self.d):raise ValueError(self.t('Sheet and box only/متاح للصاج والعلبة'))
+        boards=[o for o in self.d.Objects if wood.tagged(o)]
+        if len(boards)>1:raise ValueError(self.t('One board per part/لوح واحد لكل ملف'))
+        if not boards and not self.d.getObject('BoxParameters') and not S.sheet(self.d):raise ValueError(self.t('Create a wood board, sheet or box first/أنشئ لوح خشب أو صاج أو علبة الأول'))
         fn=self.output('dxf')
         if fn:
-            if S.sheet(self.d):S.export(S.sheet(self.d),fn)
+            if boards:wood.export(boards[0],fn)
+            elif S.sheet(self.d):S.export(S.sheet(self.d),fn)
             else:B.export(self.d,fn)
     def export(self,ext):
         objects=[o.Shape for o in visible(self.d) if o.Shape.Faces]
@@ -484,7 +532,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from handles_test import run
+                from wood_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)
