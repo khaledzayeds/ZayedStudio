@@ -71,7 +71,7 @@ class Canvas(QVTKRenderWindowInteractor):
             bb=s.BoundBox
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
-            board=wood.base(o.Source if o.Name=='WoodBend' and hasattr(o,'Source') else o)
+            board=wood.base(o.Source if o.Name.startswith('WoodBend') and hasattr(o,'Source') else o)
             if board:tint=wood.materials.get(board.BoardMaterial,tint)
             if s.Faces:
                 v,t=s.tessellate(.12)
@@ -79,6 +79,8 @@ class Canvas(QVTKRenderWindowInteractor):
                 self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
                 a=actor(points,t,tint);self.r.AddActor(a);self.items[a]=o.Name
                 if board:wood_view.shade(a,board,points)
+            if o.Name.startswith('WoodBend') and hasattr(o,'Source'):
+                self.guides(o)
             paths=[]
             for e in s.Edges:
                 try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])
@@ -91,6 +93,28 @@ class Canvas(QVTKRenderWindowInteractor):
             a.PickableOff();a.SetVisibility(self.gridOn);self.r.AddActor(a)
         if fit:self.view('iso' if bounds else 'top')
         else:self.draw()
+    def guides(self,o,temporary=False):
+        import wood_bend as B
+        seq=B.features(o.Document)
+        if not seq or (not temporary and not all(k.Flat for k in seq)):return
+        f=B.frame(o.Source)
+        s=B.local(o.Source,f)
+        b=s.BoundBox
+        for k in seq:
+            rad=math.radians(B.normal(B.spec(k)))
+            n=B.V(math.cos(rad),math.sin(rad),0)
+            center=n*k.Center.Value+B.V(0,0,b.Center.z)
+            along=B.Z.cross(n)*(b.DiagonalLength+center.Length+1)
+            line=B.Part.makeLine(center-along,center+along)
+            paths=[[tuple(f.multVec(B.V(p.Point.x,p.Point.y,b.ZMax+.08))) for p in e.Vertexes]
+                   for e in s.common(line).Edges]
+            if paths:
+                a=strokes(paths,(1,.74,.14))
+                a.GetProperty().SetLineWidth(3)
+                a.PickableOff()
+                self.r.AddActor(a)
+                if temporary:self.solidPreview.append(a)
+                else:self.items[a]=o.Name
     def view(self,kind):
         if self.mode:self.cancel()
         eye={'iso':(1,-1.4,1),'top':(0,0,1),'front':(0,-1,0),'right':(1,0,0)}.get(kind)
@@ -161,6 +185,11 @@ class Canvas(QVTKRenderWindowInteractor):
         else:self.view('top')
         self.mode=mode;self.setCursor(Q.CrossCursor);self.setFocus();self.draw()
     def cancel(self):
+        if self.mode=='BendLine' and hasattr(self,'bendBounds'):
+            self.bounds=self.bendBounds
+            del self.bendBounds
+            self.showResult()
+            self.r.ResetCamera(self.bounds)
         if self.preview:self.r.RemoveActor(self.preview)
         for a in [self.grid]+self.axes:a.SetVisibility(self.gridOn)
         self.preview=None;self.anchor=None;self.mode='';self.start=None;self.unsetCursor();self.draw()
@@ -178,7 +207,9 @@ class Canvas(QVTKRenderWindowInteractor):
         if self.anchor:
             u,v=self.anchor;z=self.z+.03
             if self.mode=='BendLine':
-                pts=[(u,v,z),(u,y,z) if abs(y-v)>=abs(x-u) else (x,v,z)]
+                import wood_bend as B
+                deg,_=B.line((u,v),(x,y))
+                pts=[(u,v,z),(u if deg==0 else x,v if deg==90 else y,z)]
             elif self.mode=='Rectangle':pts=[(u,v,z),(x,v,z),(x,y,z),(u,y,z),(u,v,z)]
             else:
                 r=math.hypot(x-u,y-v)

@@ -3,9 +3,33 @@ from PySide6 import QtCore as C, QtWidgets as W
 import FreeCAD as A
 import wood, wood_bend as B
 
+def add(w):
+    old=B.feature(w.d)
+    if not old:return start(w)
+    src=old.Source
+    w.pick(old.Name)
+    w.ribbon(4)
+    v=w.v
+    frame=B.frame(src)
+    box=B.local(src,frame).BoundBox
+    frame.Base=frame.multVec(A.Vector(0,0,box.ZMax))
+    w.bendSource=src.Name
+    w.bendSign=1
+    v.cancel()
+    v.showResult(src.Shape,[old.Name])
+    v.bendBounds=v.bounds
+    b=src.Shape.BoundBox
+    v.bounds=(b.XMin,b.XMax,b.YMin,b.YMax,b.ZMin,b.ZMax)
+    v.begin('BendLine',0,frame)
+    v.guides(old,True)
+    v.draw()
+    w.statusBar().showMessage(w.t('Drag another centerline • Esc cancels/اسحب خط ثنية جديد • Esc للإلغاء'))
+
 def start(w):
     old=B.feature(w.d)
-    if old:return edit(w,old.Source,B.values(old))
+    if old:
+        target=w.item() if w.item() in B.features(w.d) else old
+        return edit(w,old.Source,B.spec(target),target)
     if not w.face:raise ValueError(w.t('Pick a broad board face first/اختار الوش الكبير للوح الأول'))
     src=w.d.getObject(w.face[0])
     frame=B.frame(src)
@@ -20,38 +44,36 @@ def start(w):
     frame.Base=frame.Base+n*local.z
     w.ribbon(4)
     w.v.begin('BendLine',0,frame)
-    w.statusBar().showMessage(w.t('Drag a vertical or horizontal centerline • Esc cancels/اسحب خط مركز رأسي أو أفقي • Esc للإلغاء'))
+    w.statusBar().showMessage(w.t('Drag a centerline at any angle • Esc cancels/اسحب خط المركز بالميل المطلوب • Esc للإلغاء'))
 
 def drawn(w,a,b):
     src=w.d.getObject(w.bendSource)
-    vertical=abs(b[1]-a[1])>=abs(b[0]-a[0])
-    center=a[0] if vertical else a[1]
+    deg,center=B.line(a,b)
+    vertical=deg==0
     box=B.local(src,B.frame(src)).BoundBox
     span=box.XLength if vertical else box.YLength
     r=min(25.,max(1.,span/10))
     w.v.highlightFace()
-    edit(w,src,(vertical,center,w.bendSign*90,r,False))
+    edit(w,src,(vertical,center,w.bendSign*90,r,False,deg))
 
 class Editor(W.QDialog):
-    def __init__(self,w,src,args):
+    def __init__(self,w,src,args,target):
         super().__init__(w)
         self.w=w
         self.src=src
+        self.target=target
         self.old=B.feature(w.d)
         self.setWindowTitle(w.t('Wood Bend/ثنية خشب'))
         self.setFixedWidth(230)
         lay=W.QVBoxLayout(self)
-        self.axis=W.QComboBox()
-        self.axis.addItems([w.t('Horizontal • Y/أفقي • Y'),w.t('Vertical • X/رأسي • X')])
-        self.axis.setCurrentIndex(int(args[0]))
-        lay.addWidget(self.axis)
         def field(label,v,low,high,angle=False):
             lay.addWidget(W.QLabel(w.t(label)))
             s=w.spin(v,low,angle)
             s.setMaximum(high)
             lay.addWidget(s)
             return s
-        self.center=field('Center line • mm/موقع المركز • مم',args[1],-1e6,1e6)
+        self.axis=field('Tilt from vertical/ميل الخط عن الرأسي',B.normal(args),-180,180,True)
+        self.center=field('Normal offset • mm/البُعد العمودي عن الأصل • مم',args[1],-1e6,1e6)
         self.angle=field('Angle/الزاوية',args[2],-175,175,True)
         self.radius=field('Inside radius • mm/نصف القطر الداخلي • مم',args[3],.01,1e6)
         self.swap=W.QCheckBox(w.t('Swap moving side/بدّل الطرف المتحرك'))
@@ -70,18 +92,18 @@ class Editor(W.QDialog):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.preview)
         for signal in [self.center.valueChanged,self.angle.valueChanged,self.radius.valueChanged,
-                       self.swap.toggled,self.axis.currentIndexChanged]:
+                       self.swap.toggled,self.axis.valueChanged]:
             signal.connect(self.queue)
         self.preview()
     def queue(self,*_):
         self.apply.setEnabled(False)
         self.timer.start(75)
     def args(self):
-        return bool(self.axis.currentIndex()),self.center.value(),self.angle.value(),self.radius.value(),self.swap.isChecked()
+        return self.axis.value()==0,self.center.value(),self.angle.value(),self.radius.value(),self.swap.isChecked(),self.axis.value()
     def preview(self):
         v=self.w.v
         try:
-            shape=B.shape(self.src,*self.args())
+            shape=B.preview(self.src,self.args(),self.target)
             v.showResult(shape,[self.old.Name if self.old else self.src.Name])
             b=shape.BoundBox
             v.bounds=(b.XMin,b.XMax,b.YMin,b.YMax,b.ZMin,b.ZMax)
@@ -94,12 +116,12 @@ class Editor(W.QDialog):
             self.info.setText(str(exc))
             self.apply.setEnabled(False)
     def commit(self):
-        self.resultObject=B.apply(self.src,self.args())
+        self.resultObject=B.update(self.src,self.args(),self.target)
         self.accept()
 
-def edit(w,src,args):
+def edit(w,src,args,target=None):
     bounds=w.v.bounds
-    dialog=Editor(w,src,args)
+    dialog=Editor(w,src,args,target)
     dialog.move(w.inspector.mapToGlobal(C.QPoint(0,5)))
     try:ok=dialog.exec()
     finally:

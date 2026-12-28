@@ -23,7 +23,7 @@ def transaction(d,label):
         yield
         if any('Touched' in x.State for x in d.Objects):d.recompute()
         for obj in d.Objects:
-            if obj.Name=='WoodBend' and 'Invalid' in obj.State:
+            if obj.Name.startswith('WoodBend') and 'Invalid' in obj.State:
                 raise ValueError('Check bend clearance • راجع مكان الثنية')
         d.commitTransaction()
     except Exception:

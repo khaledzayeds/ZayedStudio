@@ -118,7 +118,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.9/نسخة تجريبية   0.9')))
+        self.head.addWidget(title(self.t('PREVIEW   0.10/نسخة تجريبية   0.10')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -172,6 +172,7 @@ class Studio(W.QMainWindow):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
             add('Wood Bend/ثنية خشب',lambda:BU.start(self),True)
+            add('Add bend/إضافة ثنية',lambda:BU.add(self))
             add('Wood Base/لوح خشب',self.board)
             add('New sheet/صاج جديد',lambda:self.create(S.create),True)
             add('New box/علبة جديدة',lambda:self.create(B.create))
@@ -299,10 +300,11 @@ class Studio(W.QMainWindow):
             w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
         if isinstance(getattr(o,'Proxy',None),WB.Bend):
             f.addWidget(title(self.t('Unfolded/مفرود') if o.Flat else self.t('Folded/مطوي')))
-            f.addWidget(W.QLabel(('X' if o.Vertical else 'Y')+'   %.2f mm'%o.Center.Value))
+            f.addWidget(W.QLabel('%.2f°    •    %.2f mm'%(WB.normal(WB.spec(o)),o.Center.Value)))
             f.addWidget(W.QLabel('%.2f°    •    R %.2f mm'%(o.BendAngle,o.InnerRadius.Value)))
             self.button(f,'Edit bend/تعديل الثنية',lambda:BU.start(self),'action')
-            self.button(f,'Fold/طي' if o.Flat else 'Unfold/فرد',lambda:self.bend(not o.Flat))
+            self.button(f,'Fold this bend/طي الثنية دي' if o.Flat else 'Unfold this bend/فرد الثنية دي',lambda:self.bend(not o.Flat,o))
+            self.button(f,'Add bend/إضافة ثنية',lambda:BU.add(self))
         elif wood.tagged(o):
             self.boardFields(o)
         elif o.TypeId in (M.SK,M.PAD,M.CUT):
@@ -482,12 +484,12 @@ class Studio(W.QMainWindow):
             self.d.recompute()
             list(B.contours(self.d))
         self.changed();self.v.view('fit')
-    def bend(self,flat):
+    def bend(self,flat,target=None):
         bend=WB.feature(self.d)
         if bend:
-            if bend.Flat!=flat:WB.apply(bend.Source,WB.values(bend),flat)
-            self.changed(bend)
-            self.v.view('top' if flat else 'iso')
+            WB.fold(self.d,flat,target)
+            self.changed(target or bend)
+            self.v.view('top' if all(k.Flat for k in WB.features(self.d)) else 'iso')
             return
         o=S.sheet(self.d)
         if not o:raise ValueError(self.t('Open sheet/افتح صاج'))
@@ -548,7 +550,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from bend_test import run
+                from multi_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)
