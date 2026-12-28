@@ -1,5 +1,6 @@
 from PySide6 import QtCore as C,QtWidgets as W,QtGui as G
 import math
+from dimensions import Notes
 import vtkmodules.vtkRenderingOpenGL2, vtkmodules.vtkInteractionStyle
 from vtkmodules.qt.QVTKRenderWindowInteractor import QVTKRenderWindowInteractor
 from vtkmodules.vtkCommonCore import vtkPoints
@@ -47,6 +48,7 @@ class Canvas(QVTKRenderWindowInteractor):
         self.GetRenderWindow().AddRenderer(self.r)
         self.GetRenderWindow().SetMultiSamples(4)
         self.r.SetBackground(.10,.14,.20);self.r.SetBackground2(.23,.29,.36);self.r.GradientBackgroundOn()
+        self.notes=Notes(self)
         self.cam=self.r.GetActiveCamera();self.cam.ParallelProjectionOn()
         self.items={};self.scene=[];self.preview=None;self.start=None;self.mode='';self.anchor=None;self.z=0;self.gridOn=True
         self.frame=None;self.highlight=None;self.solidPreview=[];self.hidden=[]
@@ -56,8 +58,10 @@ class Canvas(QVTKRenderWindowInteractor):
         self.bounds=(-80,160,-65,145,-20,40)
     def draw(self):
         self.r.ResetCameraClippingRange()
+        self.notes.render()
         self.GetRenderWindow().Render()
     def rebuild(self,objects,fit=True):
+        self.notes.set()
         self.cancel();self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.r.RemoveAllViewProps();self.items={};self.scene=[]
         bounds=[]
@@ -142,6 +146,7 @@ class Canvas(QVTKRenderWindowInteractor):
             for a in self.solidPreview:a.PickableOff();self.r.AddActor(a)
         self.draw()
     def begin(self,mode,z,frame=None):
+        self.notes.set()
         self.cancel();self.frame=frame;self.z=z
         if frame:
             import FreeCAD as A

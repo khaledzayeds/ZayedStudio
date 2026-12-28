@@ -2,6 +2,8 @@ from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
 import math
 import FreeCAD as A, Part, model as M
 import face_ops as O, sketch_chain as K
+import sketch_ops as X
+EDIT=('Smart Dimension','Gap','Angle','Parallel','Tangent','Trim')
 from studio_view import strokes
 Q=C.Qt
 
@@ -36,7 +38,7 @@ class Pencil(C.QObject):
                 for v in obj.Shape.getElement(sub).Vertexes:
                     p=inv.multVec(v.Point);self.external.append((p.x,p.y))
             self.v.highlightFace()
-        elif self.tool=='Smart Dimension':
+        elif self.tool in EDIT:
             self.stop();return self.start(tool)
         self.end=None;self.tool=tool;self.lock(True);self.update()
     def toggle(self):
@@ -101,7 +103,7 @@ class Pencil(C.QObject):
         self.message(tip+'    •    '+self.w.t('Backspace undo   ·   Enter finish/تراجع Backspace    ·    إنهاء Enter'))
         self.v.draw()
     def click(self,pos):
-        if self.tool=='Smart Dimension':return self.edit(pos)
+        if self.tool in EDIT:return self.edit(pos)
         pt,label=self.snapped(pos)
         if self.tip is None:self.first=self.tip=pt
         elif math.dist(pt,self.tip)<.001:return
@@ -118,7 +120,7 @@ class Pencil(C.QObject):
         self.update(pos)
     def back(self):
         if not self.active:return
-        if self.tool=='Smart Dimension':return self.stop()
+        if self.tool in EDIT:return self.stop()
         if self.end is not None:self.end=None
         elif self.segs:self.tip=self.segs.pop()[0]
         else:self.first=self.tip=None
@@ -128,28 +130,42 @@ class Pencil(C.QObject):
         self.reset()
         for a in self.hidden:a.VisibilityOn()
         self.hidden=[];self.lock(False);self.v.cancel()
+        s=self.w.item()
+        self.v.notes.set(s if s and s.TypeId==M.SK else None)
+        self.v.draw()
         self.message(self.w.t('Ready/جاهز'))
     def finish(self):
         if not self.active:return
-        if self.tool=='Smart Dimension':return self.stop()
+        if self.tool in EDIT:return self.stop()
         if self.end is not None:raise ValueError(self.w.t('Set the arc curvature first/حدد انحناء القوس الأول'))
         if not self.segs:return self.stop()
         w=self.w
         s=K.build(w.d,w.support,self.v.frame,self.segs)
         self.stop();w.changed(s);w.ribbon(0)
         self.message(w.t('Closed profile/محيط مغلق') if s.Shape.Wires and s.Shape.Wires[0].isClosed() else w.t('Open profile/مسار مفتوح'))
-    def smart(self):
+    def duplicate(self,tool):
+        s=self.w.item()
+        if not s or s.TypeId!=M.SK:raise ValueError(self.w.t('Select a sketch/اختار اسكتش'))
+        if tool=='Offset':
+            val,ok=W.QInputDialog.getDouble(self.w,'Offset',self.w.t('Offset · mm/مسافة الإزاحة مم'),5,-10000,10000,3)
+        else:
+            val,ok=W.QInputDialog.getItem(self.w,'Mirror',self.w.t('Local axis/محور الاسكتش'),['X','Y'],0,False)
+        if ok:
+            result=X.duplicate(s,tool,val)
+            self.w.changed(result);self.v.view('fit')
+    def smart(self,tool='Smart Dimension'):
         if self.active:
-            if self.tool=='Smart Dimension':return self.stop()
+            if self.tool in EDIT:return self.stop()
             self.finish()
         w=self.w;s=w.item()
         if not s or s.TypeId!=M.SK:
             self.message(w.t('Select a sketch in the tree first/اختار اسكتش من الشجرة الأول'));return
         w.ribbon(1)
-        self.tool='Smart Dimension';self.sk=s;self.lock(True)
+        self.tool=tool;self.sk=s;self.firstHit=None;self.lock(True)
         self.v.begin(self.tool,0,s.Placement)
         self.hidden=[a for a in self.v.items if a.GetVisibility()]
         for a in self.hidden:a.VisibilityOff()
+        self.v.notes.set(s)
         self.paths={}
         for i,g in enumerate(s.Geometry):
             if s.getConstruction(i) or not isinstance(g,(Part.LineSegment,Part.Circle,Part.ArcOfCircle)):continue
@@ -160,6 +176,7 @@ class Pencil(C.QObject):
     def hover(self,pos):
         self.reset();self.add(list(self.paths.values()),(.27,.93,.88),3)
         self.hit=None
+        if self.firstHit is not None:self.add([self.paths[self.firstHit[0]]],(.43,1,.45),4)
         if pos is not None:
             x,y=self.v.point(pos)
             def dist(a,b):
@@ -167,6 +184,8 @@ class Pencil(C.QObject):
                 t=max(0,min(1,((x-a[0])*u+(y-a[1])*v)/max(1e-16,u*u+v*v)))
                 return math.hypot(a[0]+t*u-x,a[1]+t*v-y)
             err,i=min((min(dist(a,b) for a,b in zip(path,path[1:])),i) for i,path in self.paths.items())
+            label=self.v.notes.hit(pos) if self.tool=='Smart Dimension' else None
+            if label in self.paths:i=label;err=0
             if err<10*self.tol():
                 self.hit=i
                 self.add([self.paths[i]],(1,.65,.16),5)
@@ -174,10 +193,42 @@ class Pencil(C.QObject):
             kind,value,_=K.measure(self.sk,self.hit)
             self.message('%s    %.3f mm'%(kind,value))
         else:self.message(self.w.t('Click line, arc or circle   ·   Esc exits/اضغط على خط أو قوس أو دائرة   ·   خروج Esc'))
+        if self.tool!='Smart Dimension':
+            hint=self.w.t('Pick the second element/اختار العنصر الثاني') if self.firstHit else self.w.t('Pick first element/اختار العنصر الأول')
+            if self.tool=='Trim':hint=self.w.t('Click the section to remove/اضغط على الجزء المطلوب حذفه')
+            if self.tool=='Gap':hint=self.w.t('Pick two endpoints or circle centers/اختار طرفين أو مركزي دائرتين')
+            self.message(self.tool+'  •  '+hint)
         self.v.draw()
+    def operation(self,pos):
+        i=self.hit;s=self.sk;tool=self.tool
+        p=self.v.point(pos)
+        if tool=='Trim':
+            X.trim(s,i,p)
+        else:
+            g=s.Geometry[i]
+            if tool in ('Angle','Parallel') and not isinstance(g,Part.LineSegment):
+                raise ValueError(self.w.t('Select a straight line/اختار خط مستقيم'))
+            pt=0
+            if tool=='Gap':
+                ids=(3,) if isinstance(g,Part.Circle) else (1,2)
+                pt=min(ids,key=lambda j:math.dist(tuple(s.getPoint(i,j))[:2],p))
+            if self.firstHit is None:
+                self.firstHit=(i,pt);self.hover(pos);return
+            first=self.firstHit
+            if tool in ('Gap','Angle'):
+                if tool=='Gap':value=(s.getPoint(*first)-s.getPoint(i,pt)).Length
+                else:
+                    h=s.Geometry[first[0]]
+                    value=math.degrees((g.EndPoint-g.StartPoint).getAngle(h.EndPoint-h.StartPoint))
+                value,ok=W.QInputDialog.getDouble(self.w,tool,'mm' if tool=='Gap' else '°',value,.001,1e5 if tool=='Gap' else 179.999,3)
+                if not ok:self.firstHit=None;return
+                X.pair(s,tool,first,(i,pt),value)
+            else:X.relation(s,first[0],i,tool)
+        self.stop();self.w.changed(s)
     def edit(self,pos):
         self.hover(pos)
         if self.hit is None:return
+        if self.tool!='Smart Dimension':return self.operation(pos)
         i=self.hit;kind,value,_=K.measure(self.sk,i)
         name=self.w.t({'Distance':'Length/الطول','Radius':'Radius/نصف القطر','Diameter':'Diameter/القطر'}.get(kind,kind))
         n,ok=W.QInputDialog.getDouble(self.w,'Smart Dimension',name+'   mm',value,.001,1e5,3)
@@ -188,7 +239,7 @@ class Pencil(C.QObject):
         if not self.active:return False
         t=e.type();E=C.QEvent
         if t==E.MouseMove:
-            if self.tool=='Smart Dimension':self.hover(e.position())
+            if self.tool in EDIT:self.hover(e.position())
             else:self.update(e.position())
             return True
         if t==E.MouseButtonPress:

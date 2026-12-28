@@ -115,7 +115,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.5/نسخة تجريبية   0.5')))
+        self.head.addWidget(title(self.t('PREVIEW   0.6/نسخة تجريبية   0.6')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -126,10 +126,14 @@ class Studio(W.QMainWindow):
         for label,k in [('ISO','iso'),('Top/علوي','top'),('Front/أمامي','front'),('Right/جانبي','right'),('Fit  F/احتواء  F','fit')]:
             self.button(self.views,label,lambda k=k:self.v.view(k))
         self.views.addStretch()
+        self.button(self.views,'Dims/أبعاد',self.dimToggle)
         self.button(self.views,'Grid/شبكة',self.v.gridToggle)
         self.button(self.views,'Panels/اللوحات',self.panels)
         self.ribbon(self.tab)
         self.statusBar().showMessage(self.t('Drag to orbit   •   Right drag to pan   •   Wheel to zoom   •   F to fit   •   mm/اسحب للدوران   •   اسحب باليمين للتحريك   •   العجلة للتقريب   •   F للاحتواء   •   مم'))
+    def dimToggle(self):
+        self.v.notes.enabled=not self.v.notes.enabled
+        self.v.draw()
     def panels(self):
         on=self.tools.isHidden()
         self.tools.setVisible(on);self.inspector.setVisible(on)
@@ -154,6 +158,11 @@ class Studio(W.QMainWindow):
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
             add('Back/تراجع',self.pencil.back)
             add('Finish/إنهاء',self.pencil.finish)
+            for k in ['Gap/مسافة','Angle/زاوية','Trim/قص','Parallel/توازي','Tangent/تماس']:
+                add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
+            for k in ['Mirror/انعكاس','Offset/إزاحة']:
+                add(k,lambda k=k:self.pencil.duplicate(k.split('/')[0]))
+            for b in self.buttons.values():b.setStyleSheet('padding:6px 6px')
             add('Cancel/إلغاء',lambda:self.pencil.stop() if self.pencil.active else self.v.cancel())
         for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
@@ -254,6 +263,9 @@ class Studio(W.QMainWindow):
         if self.v.mode:self.v.cancel()
         if self.v.highlight:self.v.highlightFace()
         self.current=name or ''
+        s=self.item()
+        self.v.notes.set(s if s and s.TypeId==M.SK else None)
+        self.v.draw()
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
         else:self.tree.clearSelection()
         self.populate()
@@ -452,7 +464,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from chain_test import run
+                from tools_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)
