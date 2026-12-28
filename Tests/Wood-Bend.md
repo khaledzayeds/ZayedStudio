@@ -1,0 +1,6 @@
+# Desktop 0.9 · Wood Bend
+
+- The initial 90° test failed because the generated feature lost its local-to-world placement. X maximum was 6.72124 instead of 106.72124 mm. Assigning the result placement to the FeaturePython object corrected it. No sample geometry edits by hand.
+- PASS Tests/bend_engine.py. A 200 × 120 × 4 mm board bent at X=100 mm with inside R20 preserves volume. The Ø22 hole on the moving side rotates with the board. Bounds checked numerically. Unfold matches the source. Negative angle, horizontal line, moving-side reversal and refold passed. Centers at 5 and 160 mm were rejected for insufficient clearance and hole intersection. Edited thickness to 5 mm, saved Wood-Bend.FCStd, closed and reopened, changed parameters again.
+- PASS Studio.pyw --test with Tests/bend_test.py. Scripted board and hole setup, Qt mouse events for picking the face, dragging the centerline and selecting the tree node. Checked the preview bounds separately after angle and radius changes. An invalid center disabled Apply. Applied, unfolded, folded and edited the selected feature using the ribbon. Opened the saved sample for Wood-Bend.png.
+- Scope is a single axis-aligned centerline relative to the original sketch, stored as direction and coordinate. The mid-thickness model is a geometry assumption. No hinge slots, physical bend calibration or machine trials.

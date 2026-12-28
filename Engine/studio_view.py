@@ -71,7 +71,7 @@ class Canvas(QVTKRenderWindowInteractor):
             bb=s.BoundBox
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
-            board=wood.base(o)
+            board=wood.base(o.Source if o.Name=='WoodBend' and hasattr(o,'Source') else o)
             if board:tint=wood.materials.get(board.BoardMaterial,tint)
             if s.Faces:
                 v,t=s.tessellate(.12)
@@ -177,7 +177,9 @@ class Canvas(QVTKRenderWindowInteractor):
         if self.start is None:return
         if self.anchor:
             u,v=self.anchor;z=self.z+.03
-            if self.mode=='Rectangle':pts=[(u,v,z),(x,v,z),(x,y,z),(u,y,z),(u,v,z)]
+            if self.mode=='BendLine':
+                pts=[(u,v,z),(u,y,z) if abs(y-v)>=abs(x-u) else (x,v,z)]
+            elif self.mode=='Rectangle':pts=[(u,v,z),(x,v,z),(x,y,z),(u,y,z),(u,v,z)]
             else:
                 r=math.hypot(x-u,y-v)
                 pts=[(u+r*math.cos(i*math.pi/48),v+r*math.sin(i*math.pi/48),z) for i in range(97)]

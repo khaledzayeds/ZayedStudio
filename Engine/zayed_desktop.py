@@ -12,7 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
-import wood
+import wood, wood_bend as WB, bend_ui as BU
 import face_ops as O
 from depth_dialog import Depth
 import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
@@ -51,7 +51,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    return O.linked(o) or o.TypeId in (M.SK,M.PAD,M.CUT) or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+    return isinstance(getattr(o,"Proxy",None),WB.Bend) or O.linked(o) or o.TypeId in (M.SK,M.PAD,M.CUT) or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
     return [o for o in d.Objects if working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
@@ -118,7 +118,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.8/نسخة تجريبية   0.8')))
+        self.head.addWidget(title(self.t('PREVIEW   0.9/نسخة تجريبية   0.9')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -171,6 +171,7 @@ class Studio(W.QMainWindow):
         for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
+            add('Wood Bend/ثنية خشب',lambda:BU.start(self),True)
             add('Wood Base/لوح خشب',self.board)
             add('New sheet/صاج جديد',lambda:self.create(S.create),True)
             add('New box/علبة جديدة',lambda:self.create(B.create))
@@ -290,12 +291,19 @@ class Studio(W.QMainWindow):
         f.addWidget(W.QLabel(o.Label))
         if self.face:
             f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
+            if wood.base(o):self.button(f,'Wood Bend/ثنية خشب',lambda:BU.start(self),'action')
             self.button(f,'Hole profile/ارسم دائرة للقطع',lambda:self.onFace(True,'Circle'),'action')
             self.button(f,'Boss profile/ارسم مستطيل للبثق',lambda:self.onFace(False,'Rectangle'))
         def field(k,label,val):
             f.addWidget(title(self.t(label)))
             w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
-        if wood.tagged(o):
+        if isinstance(getattr(o,'Proxy',None),WB.Bend):
+            f.addWidget(title(self.t('Unfolded/مفرود') if o.Flat else self.t('Folded/مطوي')))
+            f.addWidget(W.QLabel(('X' if o.Vertical else 'Y')+'   %.2f mm'%o.Center.Value))
+            f.addWidget(W.QLabel('%.2f°    •    R %.2f mm'%(o.BendAngle,o.InnerRadius.Value)))
+            self.button(f,'Edit bend/تعديل الثنية',lambda:BU.start(self),'action')
+            self.button(f,'Fold/طي' if o.Flat else 'Unfold/فرد',lambda:self.bend(not o.Flat))
+        elif wood.tagged(o):
             self.boardFields(o)
         elif o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
@@ -405,6 +413,7 @@ class Studio(W.QMainWindow):
             self.v.begin(mode,0,O.frame(face))
         else:self.v.begin(mode,0)
     def profile(self,mode,a,b):
+        if mode=='BendLine':return BU.drawn(self,a,b)
         x,y=a;u,v=b
         if mode=='Rectangle' and min(abs(x-u),abs(y-v))<.01:return
         pending=self.pending
@@ -440,6 +449,7 @@ class Studio(W.QMainWindow):
         self.changed(s);self.ribbon(0)
         if pending is not None:self.solid(pending)
     def solid(self,cut,length=None):
+        if WB.feature(self.d):raise ValueError(self.t('Create cuts before adding the bend/اعمل الفتحات قبل إضافة الثنية'))
         s=self.item()
         if not s or s.TypeId!=M.SK:
             if self.face:return self.onFace(cut,'Circle' if cut else 'Rectangle')
@@ -473,6 +483,12 @@ class Studio(W.QMainWindow):
             list(B.contours(self.d))
         self.changed();self.v.view('fit')
     def bend(self,flat):
+        bend=WB.feature(self.d)
+        if bend:
+            if bend.Flat!=flat:WB.apply(bend.Source,WB.values(bend),flat)
+            self.changed(bend)
+            self.v.view('top' if flat else 'iso')
+            return
         o=S.sheet(self.d)
         if not o:raise ValueError(self.t('Open sheet/افتح صاج'))
         vals=[self.inputs[k].value() for k in S.FIELDS] if 'Gauge' in self.inputs else S.values(o)
@@ -532,7 +548,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from wood_test import run
+                from bend_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)
