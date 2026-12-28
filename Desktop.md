@@ -1,4 +1,18 @@
-# Zayed Studio · Desktop 0.6
+# Zayed Studio · Desktop 0.7
+
+## التحرير المباشر
+
+اختار Sketch من الشجرة بعد إنهاء الرسم. اضغط «عمودي على الرسم» لو المستوى مائل. اسحب الرقم لتغيير موضعه فقط، أو اضغط عليه مرتين لتغيير القيمة بالمليمتر أو بالدرجة. اسحب المربع الصغير عند الطرف أو المركز لنقل النقطة ضمن حدود القيود. Esc أثناء السحب يلغي الحركة. احفظ المشروع لحفظ ترتيب الأبعاد. استخدم زر أبعاد لإظهار الأرقام أو إخفائها.
+
+- أزرق • الاسكتش لسه فيه درجات حرية. بعض النقاط ممكن تكون ثابتة بالفعل.
+- أخضر • Fully Defined. مفيش حركة حرة متبقية. تقدر تعدّل قيمة بُعد حاكم.
+- أحمر • المحرك أبلغ عن خطأ أو قيود زائدة. راجع القيود.
+
+لون حالة التقييد يخص الاسكتش كله. لون نص الأبعاد يميز المقاس الحاكم من القياس المحسوب. إضافة قياس حاكم لخط مقيد بالفعل قد يرفضها المحرك. مواضع التسميات محفوظة كإزاحات عرض بالنسبة للرسم.
+
+## Direct editing
+
+Select a sketch in the tree and choose Normal to sketch. Drag a label to move it without resizing. Double-click a value to edit it. Drag a handle to move an endpoint or center within its constraints. Esc cancels a drag. Blue means under-defined, green means fully defined, red indicates a solver issue. The status and DoF count apply to the whole sketch.
 
 ## الأبعاد وأدوات التعديل
 

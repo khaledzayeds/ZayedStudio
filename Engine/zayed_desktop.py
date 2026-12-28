@@ -10,6 +10,8 @@ app.setStyle('Fusion')
 app.setWindowIcon(G.QIcon())
 import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
+from handles import Handles
+import direct_edit as E
 import face_ops as O
 from depth_dialog import Depth
 import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
@@ -78,7 +80,7 @@ class Studio(W.QMainWindow):
         pane=W.QWidget();self.split.addWidget(pane)
         mid=W.QVBoxLayout(pane);mid.setContentsMargins(0,0,0,0);mid.setSpacing(0)
         self.views=row(mid)
-        self.v=Canvas(pane);self.pencil=Pencil(self);mid.addWidget(self.v,1)
+        self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);mid.addWidget(self.v,1)
         self.v.picked.connect(lambda name,p:self.run(lambda:self.chooseFace(name,p)))
         self.v.drawn.connect(lambda mode,a,b:self.run(lambda:self.profile(mode,a,b)))
         self.v.cursorInfo.connect(lambda s:self.statusBar().showMessage(s,1500))
@@ -115,7 +117,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.6/نسخة تجريبية   0.6')))
+        self.head.addWidget(title(self.t('PREVIEW   0.7/نسخة تجريبية   0.7')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -182,6 +184,7 @@ class Studio(W.QMainWindow):
         answer=b.question(self,'Zayed Studio',self.t('Save changes?/حفظ التغييرات؟'),b.Save|b.Discard|b.Cancel,b.Cancel)
         return answer==b.Discard or (answer==b.Save and self.save())
     def closeEvent(self,e):
+        if self.grips.active:self.grips.finish(True)
         if self.pencil.active:
             if W.QMessageBox.question(self,'Zayed Studio',self.t('Discard unfinished sketch?/تجاهل الرسم الجاري؟'))!=W.QMessageBox.Yes:
                 e.ignore();return
@@ -242,6 +245,10 @@ class Studio(W.QMainWindow):
         self.tree.clear();self.nodes={}
         for o in objects:
             n=W.QTreeWidgetItem(self.tree,[o.Label])
+            if o.TypeId==M.SK:
+                state=E.state(o)
+                n.setText(0,{'fixed':'✓  ','free':'○  ','error':'!  '}[state]+o.Label)
+                n.setForeground(0,G.QBrush(G.QColor(E.COLORS[state])))
             n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
         if not self.item() and objects:self.current=objects[-1].Name
         self.meta.setText('mm    •    '+str(len(self.v.scene))+self.t(' meshes/ شبكات'))
@@ -287,6 +294,16 @@ class Studio(W.QMainWindow):
             w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
         if o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
+                state=E.state(o)
+                status=self.t({'free':'Under Defined/غير مكتمل التقييد','fixed':'Fully Defined/مقيّد بالكامل','error':'Constraint error/تعارض قيود'}[state])
+                if self.ar and state=='fixed':status+='  •  Fully Defined'
+                indicator=W.QLabel(status+'   ·   '+str(o.DoF)+' DoF')
+                indicator.setWordWrap(True)
+                indicator.setStyleSheet('color:'+E.COLORS[state]+';font-weight:600;padding:5px;background:#102031')
+                f.addWidget(indicator)
+                hint=title(self.t('Drag points or labels. Double-click a value to edit./اسحب النقطة أو الرقم. دبل كليك على الرقم لتعديله.'))
+                f.addWidget(hint)
+                self.button(f,'Normal to sketch/عمودي على الرسم',lambda:self.align(o))
                 self.button(f,'Smart Dimension/بُعد ذكي',self.pencil.smart,'action')
                 rel=[c.Type for c in o.Constraints if c.Type in ('Coincident','Horizontal','Vertical')]
                 if rel:f.addWidget(title('  ·  '.join(self.t(k)+' × '+str(rel.count(k.split('/')[0])) for k in ['Coincident/تطابق','Horizontal/أفقي','Vertical/رأسي'] if k.split('/')[0] in rel)))
@@ -315,6 +332,9 @@ class Studio(W.QMainWindow):
             f.addWidget(title('%.2f mm²'%o.Shape.Area))
             if o.Shape.Solids:f.addWidget(title('%.2f mm³'%o.Shape.Volume))
         f.addStretch()
+    def align(self,o):
+        self.v.begin('Align',0,o.Placement)
+        self.v.cancel();self.v.notes.set(o);self.v.draw()
     def resizeDim(self,o,i,ang):
         M.resize(o,i,self.inputs[i].value(),ang);self.changed(o)
     def editDepth(self,o):
@@ -464,7 +484,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from tools_test import run
+                from handles_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)
