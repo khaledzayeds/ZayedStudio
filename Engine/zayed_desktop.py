@@ -1,5 +1,5 @@
 """Standalone Qt + VTK application. No FreeCADGui, workbench or macros."""
-import sys,os,traceback,math,json,tempfile,subprocess
+import sys,traceback,math
 from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
 Q=C.Qt
@@ -53,7 +53,10 @@ def row(parent):
 def clear(layout):
     while layout.count():
         w=layout.takeAt(0).widget()
-        if w:w.hide();w.deleteLater()
+        if w:
+            w.hide()
+            w.setParent(None)
+            w.deleteLater()
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
@@ -64,7 +67,9 @@ def visible(d):
     for body in M.bodies(d):
         if body.Name in used:used.update(k.Name for k in body.Group)
     return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
-class Studio(W.QMainWindow):
+from export_ui import ExportActions
+class Studio(W.QMainWindow,ExportActions):
+    visible_objects=staticmethod(visible)
     def __init__(self,test=False):
         super().__init__()
         self.face=None;self.pending=None;self.support=None
@@ -137,7 +142,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.21/نسخة تجريبية   0.21')))
+        self.head.addWidget(title(self.t('PREVIEW   0.22/نسخة تجريبية   0.22')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -612,14 +617,8 @@ class Studio(W.QMainWindow):
         if not hit or not s or s.TypeId!=M.SK or (construction and hit[0]!='Geometry'):
             self.statusBar().showMessage(self.t('Select geometry or a constraint/اختار عنصر أو علامة قيد'),4000)
             return
-        if len(self.v.notes.selected)>1 and hit[0]=='Geometry':
-            with M.transaction(s.Document,'Selection'):
-                for i in sorted(self.v.notes.selected,reverse=True):
-                    if construction:s.toggleConstruction(i)
-                    else:s.delGeometry(i)
-                if not construction and hasattr(s,'StudioLabels'):s.StudioLabels='{}'
-                X.check(s)
-        else:X.modify(s,'Construction' if construction else hit[0],hit[1])
+        ids=list(self.v.notes.selected) if len(self.v.notes.selected)>1 and hit[0]=='Geometry' else hit[1]
+        X.modify(s,'Construction' if construction else hit[0],ids)
         if hit[0]=='Geometry' and not construction:self.element=0
         self.changed(s)
     def treeMenu(self,pos):
@@ -768,55 +767,10 @@ class Studio(W.QMainWindow):
         S.change(o,vals,flat);self.changed(o);self.v.view('top' if flat else 'iso')
     def price(self):
         if P.Pricing(self).exec():self.changed()
-    def dxf(self):
-        if J.root(self.d):
-            fn=self.output('dxf')
-            if fn:J.export(self.d,fn)
-            return
-        boards=[o for o in self.d.Objects if wood.tagged(o)]
-        if len(boards)>1:raise ValueError(self.t('One board per part/لوح واحد لكل ملف'))
-        if not boards and not self.d.getObject('BoxParameters') and not S.sheet(self.d):raise ValueError(self.t('Create a wood board, sheet or box first/أنشئ لوح خشب أو صاج أو علبة الأول'))
-        if boards and any(H.settings(o)[0]!='Off' for o in WB.features(self.d)) and any(not o.Flat for o in WB.features(self.d)):
-            raise ValueError(self.t('Unfold all bends before DXF/افرد كل الثنيات قبل تصدير DXF'))
-        fn=self.output('dxf')
-        if fn:
-            if boards:wood.export(boards[0],fn)
-            elif S.sheet(self.d):S.export(S.sheet(self.d),fn)
-            else:B.export(self.d,fn)
-    def export(self,ext):
-        objects=[o.Shape for o in visible(self.d) if o.Shape.Faces]
-        if not objects:raise ValueError('No faces')
-        fn=self.output(ext)
-        if fn:
-            sh=Part.makeCompound(objects)
-            if ext=='STEP':sh.exportStep(fn)
-            else:sh.exportStl(fn)
-    def blend(self):
-        if not self.v.scene:raise ValueError('No mesh')
-        bins=sorted(Path(os.environ['ProgramFiles'],'Blender Foundation').glob('Blender */blender.exe'))
-        if not bins:raise ValueError('Blender missing')
-        fn=self.output('blend')
-        if not fn:return
-        tmp=tempfile.TemporaryDirectory()
-        src=Path(tmp.name)/'mesh.json'
-        src.write_text(json.dumps(self.v.scene),encoding='utf8')
-        job=C.QProcess(app)
-        env=C.QProcessEnvironment.systemEnvironment()
-        for k in ('PYTHONPATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','PYTHONHOME'):env.remove(k)
-        job.setProcessEnvironment(env)
-        job.setProcessChannelMode(C.QProcess.MergedChannels)
-        def done(code,*_):
-            msg=bytes(job.readAll()).decode('utf8','replace')
-            ok=code==0 and 'BLEND PASS' in msg
-            self.statusBar().showMessage(fn if ok else 'Blender error',15000)
-            if not ok:print(msg,flush=True)
-            tmp.cleanup();self.jobs.remove(job);job.deleteLater()
-        job.finished.connect(done);self.jobs.append(job)
-        self.statusBar().showMessage('Blender …')
-        job.start(str(bins[-1]),['--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',str(ROOT/'Engine'/'blend_export.py'),'--',str(src),fn])
 def main(test=False):
     w=Studio(test)
     w.resize(int(app.primaryScreen().availableGeometry().width()*.9),int(app.primaryScreen().availableGeometry().height()*.9))
+    w.setEnabled(False)
     w.show()
     def maximize():
         w.showMaximized()
@@ -824,7 +778,12 @@ def main(test=False):
     C.QTimer.singleShot(0,maximize)
     def start():
         try:
-            w.load(ROOT/'Loft.FCStd',True)
+            try:w.load(ROOT/'Loft.FCStd',True)
+            except Exception:
+                traceback.print_exc()
+                w.new()
+                w.statusBar().showMessage(w.t('Sample unavailable. New part opened/تعذر تحميل المثال. تم فتح بارت جديد'),10000)
+            w.setEnabled(True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
                 from foundation_test import run

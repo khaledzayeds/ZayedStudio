@@ -21,12 +21,19 @@ def check(b):
         if 'Invalid' in o.State or (o.TypeId!=SK and (o.Shape.isNull() or len(o.Shape.Solids)!=1 or not o.Shape.isValid())):
             raise ValueError(o.Label+' • '+o.getStatusString())
 @contextmanager
-def transaction(d,label):
+def transaction(d,label,source=None):
     d.openTransaction('Zayed • '+label)
     try:
         yield
         if any('Touched' in x.State for x in d.Objects):d.recompute()
-        for obj in d.Objects:
+        # Scoped edits validate their dependents, including consumers of the whole body.
+        targets=d.Objects
+        if source is not None:
+            targets=[source,*source.InListRecursive]
+            if source.TypeId!=BODY:
+                body=owner(source)
+                if body:targets.extend([body,*body.InListRecursive])
+        for obj in set(targets):
             if hasattr(obj,'PatternKind') and ('Invalid' in obj.State or obj.Shape.isNull()):
                 raise ValueError('Check pattern spacing • راجع مسافات التكرار')
             if obj.TypeId in BOOL and ('Invalid' in obj.State or obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid()):
@@ -128,7 +135,7 @@ def dimensions(o):
 def resize(o,idx,value,angle=False):
     d=o.Document
     b=owner(o)
-    with transaction(d,'Dimension'):
+    with transaction(d,'Dimension',o):
         if idx < -1:
             i=-idx-2
             if value<=0:raise ValueError('Positive length required • المقاس لازم يكون أكبر من صفر')

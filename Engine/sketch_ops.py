@@ -1,5 +1,6 @@
 """Sketch editing operations in local coordinates, in millimetres."""
-import math
+import math, json
+from contextlib import contextmanager
 import FreeCAD as A, Part, Sketcher
 import model as M, face_ops as O, zayed_forms as F
 V=A.Vector
@@ -17,18 +18,18 @@ def link_holes(s,selected=None):
     lines=[i for i,g in enumerate(s.Geometry) if not s.getConstruction(i) and isinstance(g,Part.LineSegment)]
     invalid='Use one axis-aligned rectangle and internal circles • استخدم مستطيل واحد موازي للمحاور ودوائر داخله'
     if len(lines)!=4:raise ValueError(invalid)
+    segments=[(i,s.Geometry[i].StartPoint,s.Geometry[i].EndPoint) for i in lines]
+    points=[p for _,a,b in segments for p in (a,b)]
+    left,right=min(p.x for p in points),max(p.x for p in points)
+    bottom,top=min(p.y for p in points),max(p.y for p in points)
+    if right-left<1e-6 or top-bottom<1e-6:raise ValueError(invalid)
     edges={}
-    for index,side in enumerate(('Bottom','Right','Top','Left')):
-        i=lines[index]
-        g=s.Geometry[i]
-        delta=g.EndPoint-g.StartPoint
-        off_axis=delta.x if index%2 else delta.y
-        if (abs(off_axis)>1e-7 or (g.EndPoint-s.Geometry[lines[(index+1)%4]].StartPoint).Length>1e-7):
-            raise ValueError(invalid)
-        edges[side]=(i,g.StartPoint)
-    left,right=edges['Left'][1].x,edges['Right'][1].x
-    bottom,top=edges['Bottom'][1].y,edges['Top'][1].y
-    if left>=right or bottom>=top:raise ValueError(invalid)
+    for i,a,b in segments:
+        for side,coord,level,span in [('Left','x',left,top-bottom),('Right','x',right,top-bottom),
+                                      ('Top','y',top,right-left),('Bottom','y',bottom,right-left)]:
+            if max(abs(getattr(p,coord)-level) for p in (a,b))<1e-7 and abs((b-a).Length-span)<1e-7:
+                edges[side]=i
+    if len(edges)!=4:raise ValueError(invalid)
     edits=[]
     names={c.Name for c in s.Constraints}
     for i,g in enumerate(s.Geometry):
@@ -46,9 +47,9 @@ def link_holes(s,selected=None):
             n=2
             while name in names:name='Edge'+side+str(n);n+=1
             names.add(name)
-            edits.append((k,i,edges[side][0],distance,name,g.Center))
+            edits.append((k,i,edges[side],distance,name,g.Center))
     if not edits:raise ValueError('No unlinked holes • مفيش فتحات جديدة للربط')
-    with M.transaction(s.Document,'Link holes to edges'):
+    with M.transaction(s.Document,'Link holes to edges',s), preserve_labels(s):
         for k,*_ in sorted(edits,reverse=True):s.delConstraint(k)
         for _,i,line,distance,name,_ in edits:
             j=s.addConstraint(C('Distance',i,3,line,float(distance)))
@@ -58,26 +59,36 @@ def link_holes(s,selected=None):
             raise ValueError('Hole moved • تعذّر الحفاظ على مكان الفتحة')
     return len({e[1] for e in edits})
 
+@contextmanager
+def preserve_labels(s):
+    # Geometry tags and the names of displayed gap/angle constraints survive renumbering.
+    if not getattr(s,'StudioLabels',''):
+        yield
+        return
+    import direct_edit
+    def keys():
+        return {**{i:('geometry',g.Tag) for i,g in enumerate(s.Geometry)},
+                **{-i-1:('dimension',c.Name) for i,c in enumerate(s.Constraints) if c.Name}}
+    before=keys()
+    offsets={before[int(k)]:v for k,v in direct_edit.slots(s).items()
+             if k.lstrip('-').isdigit() and int(k) in before}
+    yield
+    shifted={str(i):offsets[key] for i,key in keys().items() if key in offsets}
+    s.StudioLabels=json.dumps(shifted)
+
 def modify(s,op,i):
-    with M.transaction(s.Document,op):
-        if op=='Construction':s.toggleConstruction(i)
-        elif op=='Constraint':s.delConstraint(i)
-        else:s.delGeometry(i)
-        if op!='Construction' and hasattr(s,'StudioLabels'):
-            import json,direct_edit
-            shifted={}
-            for k,v in direct_edit.slots(s).items():
-                n=int(k)
-                if n<0:continue
-                if op=='Geometry' and n==i:continue
-                shifted[str(n-1 if op=='Geometry' and n>i else n)]=v
-            s.StudioLabels=json.dumps(shifted)
+    indices=[i] if isinstance(i,int) else sorted(set(i),reverse=True)
+    with M.transaction(s.Document,op,s), preserve_labels(s):
+        for idx in indices:
+            if op=='Construction':s.toggleConstruction(idx)
+            elif op=='Constraint':s.delConstraint(idx)
+            else:s.delGeometry(idx)
         check(s)
 
 def relation(s,i,j,kind,points=None):
     if kind in ('Horizontal','Vertical'):
         if not isinstance(s.Geometry[i],Part.LineSegment):raise ValueError('Pick a line • اختار خط')
-        with M.transaction(s.Document,kind):
+        with M.transaction(s.Document,kind,s), preserve_labels(s):
             s.addConstraint(C(kind,i))
             check(s)
         return
@@ -92,7 +103,7 @@ def relation(s,i,j,kind,points=None):
         raise ValueError('Select two lines • اختار خطين')
     if kind=='Tangent' and all(isinstance(x,Part.LineSegment) for x in (g,h)):
         raise ValueError('Pick an arc or circle • اختار قوس أو دائرة')
-    with M.transaction(s.Document,kind):
+    with M.transaction(s.Document,kind,s), preserve_labels(s):
         shared=(i,points[0],j,points[1]) if points else None
         if kind=='Tangent':
             for k,c in enumerate(s.Constraints):
@@ -104,7 +115,7 @@ def relation(s,i,j,kind,points=None):
         check(s)
 
 def trim(s,i,p):
-    with M.transaction(s.Document,'Trim'):
+    with M.transaction(s.Document,'Trim',s), preserve_labels(s):
         before=s.Shape.Length
         s.trim(i,V(p[0],p[1],0))
         s.Document.recompute()
@@ -176,7 +187,7 @@ def corner(s,i,endpoint,radius,chamfer):
         a,b=s.Geometry[i],s.Geometry[j]
         if abs((a.EndPoint-a.StartPoint).dot(b.EndPoint-b.StartPoint))>1e-6:
             raise ValueError('Chamfer requires a right angle • اختار ركن قائم')
-    with M.transaction(s.Document,'Chamfer' if chamfer else 'Fillet'):
+    with M.transaction(s.Document,'Chamfer' if chamfer else 'Fillet',s), preserve_labels(s):
         n=s.GeometryCount
         s.fillet(i,endpoint,float(radius),True,True,chamfer)
         if s.GeometryCount<=n or not isinstance(s.Geometry[n],Part.ArcOfCircle):
@@ -213,7 +224,8 @@ def convert(obj,sub):
         s.MapMode='FlatFace'
         d.recompute()
         for e in face.Edges:
-            j=next(k for k,h in enumerate(obj.Shape.Edges,1) if h.isSame(e))
+            j=next((k for k,h in enumerate(obj.Shape.Edges,1) if h.isSame(e)),None)
+            if j is None:raise ValueError('Face edge missing • تعذّر مطابقة حافة الوجه')
             s.addExternal(obj.Name,'Edge'+str(j),True)
         check(s)
         if len(s.Shape.Edges)!=len(face.Edges):raise ValueError('Incomplete projection')
@@ -223,7 +235,7 @@ def convert(obj,sub):
 
 def lock(s,i):
     existing=next((k for k,c in enumerate(s.Constraints) if c.Type=='Block' and c.First==i),None)
-    with M.transaction(s.Document,'Fix'):
+    with M.transaction(s.Document,'Fix',s), preserve_labels(s):
         if existing is None:s.addConstraint(C('Block',i))
         else:s.delConstraint(existing)
         check(s)

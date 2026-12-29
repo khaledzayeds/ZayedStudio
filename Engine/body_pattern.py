@@ -57,10 +57,27 @@ def build(src,kind,c):
     if not source_ok(src):raise ValueError('Invalid source • راجع الجسم الأصلي')
     shapes=list(instances(src.Shape,kind,c))
     bounds=[s.BoundBox for s in shapes]
-    for i,b in enumerate(bounds):
-        for j in range(i):
-            if b.intersect(bounds[j]) and shapes[i].common(shapes[j]).Volume>1e-6:
+    # Sweep along the largest center spread. Translated pairs with the same
+    # grid displacement have identical overlap, including diagonal row pairs.
+    axis=max('XYZ',key=lambda a:max(getattr(b.Center,a.lower()) for b in bounds)
+             -min(getattr(b.Center,a.lower()) for b in bounds))
+    lo,hi=axis+'Min',axis+'Max'
+    active=[]
+    tested=set()
+    for i in sorted(range(len(bounds)),key=lambda i:getattr(bounds[i],lo)):
+        b=bounds[i]
+        active=[j for j in active if getattr(bounds[j],hi)>getattr(b,lo)]
+        for j in active:
+            if not b.intersect(bounds[j]):continue
+            if kind=='Linear':
+                row,col=divmod(i,c['Count'])
+                r,k=divmod(j,c['Count'])
+                displacement=(row-r,col-k)
+                if displacement in tested:continue
+                tested.add(displacement)
+            if shapes[i].common(shapes[j]).Volume>1e-6:
                 raise ValueError('Copies overlap. Check spacing or axis • النسخ متداخلة، راجع المسافة أو المحور')
+        active.append(i)
     result=shapes[0] if len(shapes)==1 else Part.makeCompound([s for q in shapes for s in q.Solids])
     if not result.isValid() or len(result.Solids)!=len(src.Shape.Solids)*len(shapes):
         raise ValueError('Invalid pattern • راجع التكرار')

@@ -7,6 +7,7 @@ from vtkmodules.vtkCommonDataModel import vtkPolyData,vtkCellArray
 import Part
 import direct_edit as E
 import sketch_chain as K
+import sketch_ops
 
 def fmt(n):return ('%.3f'%n).rstrip('0').rstrip('.')
 def vec(a,b):return (b[0]-a[0],b[1]-a[1])
@@ -46,7 +47,6 @@ class Notes:
         for j,c in enumerate(s.Constraints):
             symbols={'Horizontal':'H','Vertical':'V','Coincident':'C','Equal':'=','Tangent':'T','Parallel':'//','Perpendicular':'L','Block':'F','Symmetric':'S'}
             if c.Type=='Distance' and c.Name.startswith(('NormalGap','EdgeLeft','EdgeRight','EdgeBottom','EdgeTop')):
-                import sketch_ops
                 p,q=sketch_ops.projection(s,c.First,c.FirstPos,c.Second)
                 kind='edge' if c.Name.startswith('Edge') else 'gap'
                 self.items.append((-j-1,kind,world(p),world(q),fmt(c.Value),j))

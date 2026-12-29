@@ -94,7 +94,10 @@ class Input(C.QObject):
         if self.pos is None:self.show(self.v.mapFromGlobal(self.v.cursor().pos()))
         if key==Q.Key_Tab:self.index=(self.index+1)%len(self.live)
         elif key==Q.Key_Backspace:self.values[self.index]=self.values[self.index][:-1]
-        elif numeric:self.values[self.index]+=char
+        elif numeric:
+            current=self.values[self.index]
+            if (char=='-' and current) or (char=='.' and '.' in current):return True
+            self.values[self.index]+=char
         else:
             self.w.run(self.accept)
             return True
