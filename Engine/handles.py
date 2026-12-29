@@ -28,6 +28,7 @@ class Handles(C.QObject):
             hit=self.notes.select(pos)
             if hit:
                 self.suppress=True
+                if hit[0]=='Geometry':self.w.focusElement(hit[1])
                 self.message('Delete to remove selection/اضغط Delete لمسح المحدد')
                 return True
             return False

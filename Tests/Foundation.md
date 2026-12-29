@@ -1,4 +1,13 @@
-# Desktop 0.18 • Design foundations
+# Desktop 0.19 • Design foundations
+
+## Default mode retest after 9b8b4ae
+
+Reproduced two sketches from Rectangle then Circle in Auto on 0.18. In 0.19 I sent Qt mouse events to the live app using coordinates chosen from successive screenshots. Without selecting Top, a 200 × 100 rectangle and four diameter 8 circles remained in one sketch. Clicking the upper-right circle showed only its X = 175, Y = 80, and diameter = 8 inputs. See [selected circle](Auto-Selected.png). This is an assistant-driven UI check, not human sign-off.
+
+- auto_sketch_test.py passed the default path without using the plane control, selecting a different circle, display of only its three fields, fractional input with Snap disabled and Finish.
+- foundation_test.py now checks the four centers at (25,20), (175,20), (25,80), (175,80) to within 0.000001 mm, in addition to the original volume checks. The initial fractional snap tolerance missed a click at Y = 79.524. The final profile snap uses whole millimeters for corner coordinates, centers and diameters. Numeric controls allow fractional values.
+- foundation_menu_test.py and plane_test.py passed again. The results below refer to the full acceptance workflow and include the earlier 0.18 regression history.
+- Six consecutive runs of multi_engine.py completed with PASS END, closing the documents between runs in one process. The earlier transient bend failure has not been explained. No bend code was changed in 0.19.
 
 Reference 2f47b19. Windows, bundled CAD 26.3, standalone Qt/VTK, 1366 × 745. Tests and temporary documents on E. No changes to FreeCAD sources.
 
@@ -32,7 +41,9 @@ Volume tolerance 0.01 mm³. Fixture [Foundation.FCStd](Foundation.FCStd). [Sketc
 - Initial failures included premature Qt events, an off-viewport popup coordinate in RTL, center handles obscuring small circles, and dimensions outside a narrow viewport. Adjusted event timing and visible list hit-testing, scaled center picking by projected radius, and refit after a dimension edit moves handles out of view. The chain and tools tests schedule the input response after moving the mouse. No geometric tolerances were relaxed.
 - Scope covers ordinary single-solid parts. An operation that would invalidate an existing downstream solid is rolled back. A fully driven circle needs its center dimensions released before constraining its center to another circle. Assembly mates, drawings and new fabrication operations remain outside this stage.
 
-## Desktop regressions • PASS
+## Desktop regressions • PASS on 0.18
+
+The 0.19 follow-up repeated eight relevant standalone UI tests. Pattern, part, handles, chain, face, tools, edge and desktop all reached PASS END. The other seven workflows below are historical 0.18 results.
 
 Completed 15 existing standalone Qt workflows in separate test sessions with project fixtures on E. Each reached PASS END. pattern_test, part_test, handles_test, chain_test, face_test, tools_test, edge_test, desktop_test, wood_test, bend_test, multi_test, hinge_test, flex_test, lab_test and assembly_test. Repeated handles_test at 893 × 520 as well as the maximized layout. The initial chain and tools runs stalled waiting for a dimension dialog. The test timers were moved after mouse movement and both passed on rerun.
 

@@ -94,6 +94,10 @@ def run(w):
             drag(point(x,y),point(x+5,y))
             dim('Diameter'+(str(i+1) if i else ''),8)
         assert w.d.Sketch.GeometryCount==8
+        for i,(x,y) in enumerate([(25,20),(175,20),(25,80),(175,80)],4):
+            center=w.d.Sketch.getPoint(i,3)
+            assert abs(center.x-x)<1e-6 and abs(center.y-y)<1e-6,(center,x,y)
+        assert len(w.inputs)==3
         shot('Foundation-Sketch')
         action('Finish')
         extrude(10)
@@ -117,6 +121,7 @@ def run(w):
         action('Rectangle')
         drag(point(100,y,1),point(200,y,9))
         dim('Width',100);dim('Height',8)
+        action('Finish')
         extrude(40)
         volume(330492.04)
         node('Sketch')

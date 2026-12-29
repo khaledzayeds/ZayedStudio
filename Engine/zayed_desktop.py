@@ -97,6 +97,8 @@ class Studio(W.QMainWindow):
         mid=W.QVBoxLayout(pane);mid.setContentsMargins(0,0,0,0);mid.setSpacing(0)
         self.views=row(mid)
         self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);mid.addWidget(self.v,1)
+        self.v.profileSnap=lambda:self.pencil.snap
+        self.element=0
         self.v.picked.connect(lambda name,p:self.run(lambda:self.chooseFace(name,p)))
         self.v.drawn.connect(lambda mode,a,b:self.run(lambda:self.profile(mode,a,b)))
         self.v.cursorInfo.connect(lambda s:self.statusBar().showMessage(s,1500))
@@ -133,7 +135,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.18/نسخة تجريبية   0.18')))
+        self.head.addWidget(title(self.t('PREVIEW   0.19/نسخة تجريبية   0.19')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -174,7 +176,7 @@ class Studio(W.QMainWindow):
             self.planes.setCurrentIndex(['','XY','XZ','YZ'].index(self.plane))
             self.planes.activated.connect(self.setPlane)
             self.planes.setEnabled(not self.editing())
-            self.planes.setToolTip(self.t('Pick a plane to keep drawing in one sketch, or click a flat face/اختار مستوى للرسم في اسكتش واحد أو اضغط على وجه مستوٍ'))
+            self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
             self.actions.addWidget(self.planes)
             add('Relations/قيود',self.sketchMenu)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
@@ -183,9 +185,11 @@ class Studio(W.QMainWindow):
             add('Circle/دائرة',lambda:self.begin('Circle'))
             add('Snap/التقاط',self.pencil.toggle)
             self.buttons['Snap'].setCheckable(True);self.buttons['Snap'].setChecked(self.pencil.snap)
+            self.buttons['Snap'].setToolTip(self.t('1 mm for rectangle corners, circle centers and diameters. Hold Alt for fractions/التقاط كل ١ مم لأركان المستطيل ومركز الدائرة وقطرها. اضغط Alt للكسور'))
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
             add('Back/تراجع',self.pencil.back)
             add('Finish/إنهاء',self.finishSketch,bool(self.editName))
+            if self.editing():add('Extrude/بثق',lambda:self.solid(False))
             for k in ['Gap/مسافة','Angle/زاوية','Trim/قص','Parallel/توازي','Tangent/تماس']:
                 add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
@@ -307,6 +311,7 @@ class Studio(W.QMainWindow):
         self.pick(self.current);self.caption()
     def chooseFace(self,name,point):
         if getattr(self,'edgeEditor',None):return self.edgeEditor.pick(name,point)
+        if self.editing() and not name:return
         self.pick(name)
         o=self.item()
         if not o or not (o.TypeId in M.SOLIDS or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
@@ -325,6 +330,7 @@ class Studio(W.QMainWindow):
         bodies=M.bodies(self.d)
         return bodies[0] if len(bodies)==1 else None
     def pick(self,name):
+        if name!=self.current:self.element=0
         self.face=None;self.pending=None
         if self.v.mode:self.v.cancel()
         if self.v.highlight:self.v.highlightFace()
@@ -396,6 +402,7 @@ class Studio(W.QMainWindow):
             self.button(f,o.Base[0].Label,lambda:self.pick(o.Base[0].Name))
         elif o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
+                self.elementFields(o,f,field)
                 self.button(f,'Edit sketch/تعديل الاسكتش',self.editSketch,'action')
                 self.button(f,'Construction/إنشائي',lambda:self.erase(True))
                 if o.Constraints:
@@ -413,7 +420,7 @@ class Studio(W.QMainWindow):
                 self.button(f,'Smart Dimension/بُعد ذكي',self.pencil.smart,'action')
                 rel=[c.Type for c in o.Constraints if c.Type in ('Coincident','Horizontal','Vertical')]
                 if rel:f.addWidget(title('  ·  '.join(self.t(k)+' × '+str(rel.count(k.split('/')[0])) for k in ['Coincident/تطابق','Horizontal/أفقي','Vertical/رأسي'] if k.split('/')[0] in rel)))
-            for i,n,v,ang in M.dimensions(o):
+            for i,n,v,ang in (M.dimensions(o) if o.TypeId!=M.SK else ()):
                 field(i,{'Width':'Width/عرض','Height':'Height/ارتفاع','CenterX':'Center X/مركز X','CenterY':'Center Y/مركز Y','Diameter':'Diameter/قطر','Length':'Length/طول','Depth':'Depth/عمق'}.get(n,n),v)
                 self.button(f,'Apply/تطبيق',lambda i=i,ang=ang:self.resizeDim(o,i,ang))
             if o.TypeId==M.SK:
@@ -490,6 +497,30 @@ class Studio(W.QMainWindow):
         with M.transaction(self.d,'Depth'):
             o.Depth=n;self.d.recompute();O.validate(self.d)
         self.changed(o)
+    def focusElement(self,i):
+        self.element=i
+        self.populate()
+        self.inspector.verticalScrollBar().setValue(0)
+    def elementFields(self,s,f,field):
+        if not s.GeometryCount:return
+        if self.element>=s.GeometryCount:self.element=0
+        i=self.element
+        geom=s.Geometry[i]
+        kind='Circle/دائرة' if isinstance(geom,Part.Circle) else 'Arc/قوس' if isinstance(geom,Part.ArcOfCircle) else 'Line/خط'
+        labels={'Width':'Width/عرض','Height':'Height/ارتفاع','CenterX':'Center X/مركز X','CenterY':'Center Y/مركز Y','Diameter':'Diameter/قطر','Radius':'Radius/نصف القطر','X':'X','Y':'Y'}
+        indices={i}
+        for c in s.Constraints:
+            if c.Name.rstrip('0123456789')=='Width' and c.First<=i<c.First+4 and all(
+                    isinstance(g,Part.LineSegment) for g in s.Geometry[c.First:c.First+4]):
+                indices=set(range(c.First,c.First+4))
+                kind='Rectangle/مستطيل'
+                break
+        f.addWidget(title(self.t(kind)))
+        for idx,name,value,angle in M.dimensions(s):
+            edge=s.Constraints[idx].First if idx>=0 else -2-idx
+            if edge not in indices:continue
+            field(idx,labels.get(name.rstrip('0123456789'),name),value)
+            self.button(f,'Apply/تطبيق',lambda j=idx,a=angle:self.resizeDim(s,j,a))
     def editing(self):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):
@@ -506,9 +537,11 @@ class Studio(W.QMainWindow):
         self.ribbon(0)
         self.v.view('iso')
     def drawComplete(self,s):
-        keep=bool(self.editName or self.plane)
+        keep=self.pending is None
         self.plane=''
+        self.element=max(0,s.GeometryCount-1)
         self.changed(s)
+        self.inspector.verticalScrollBar().setValue(0)
         if keep:self.editSketch()
         else:self.ribbon(0)
     def manageRelations(self,s):
@@ -554,6 +587,7 @@ class Studio(W.QMainWindow):
             self.statusBar().showMessage(self.t('Select geometry or a constraint/اختار عنصر أو علامة قيد'),4000)
             return
         X.modify(s,'Construction' if construction else hit[0],hit[1])
+        if hit[0]=='Geometry' and not construction:self.element=0
         self.changed(s)
     def treeMenu(self,pos):
         n=self.tree.itemAt(pos)
@@ -661,6 +695,7 @@ class Studio(W.QMainWindow):
             if not dlg.exec():return
             length,reverse,through=dlg.params()
         o=O.apply(s,cut,length,reverse,through);self.changed(o);self.v.view('iso')
+        if self.tab==1:self.ribbon(0)
     def moveSketch(self):
         s=self.item()
         if not s or s.TypeId!=M.SK:raise ValueError(self.t('Select sketch/اختار اسكتش'))

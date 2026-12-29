@@ -168,10 +168,22 @@ class Canvas(QVTKRenderWindowInteractor):
         self.translate(before,self.world(p));self.draw();e.accept()
     def point(self,p):
         xyz=self.world(p)
-        if not self.frame:return tuple(round(n,1) for n in xyz[:2])
-        import FreeCAD as A
-        local=self.frame.inverse().multVec(A.Vector(*xyz))
-        return (round(local.x,1),round(local.y,1))
+        if self.frame:
+            import FreeCAD as A
+            local=self.frame.inverse().multVec(A.Vector(*xyz))
+            xyz=local.x,local.y
+        if self.mode not in ('Rectangle','Circle'):return tuple(round(n,1) for n in xyz[:2])
+        x,y=xyz[:2]
+        snap=self.profileSnap() and not W.QApplication.keyboardModifiers() & Q.AltModifier
+        def precise(n):
+            return float(round(n)) if snap else round(n,3)
+        if self.mode=='Circle' and self.anchor:
+            a,b=self.anchor
+            r=math.hypot(x-a,y-b)
+            if r and snap and round(r*2)>0:
+                ratio=round(r*2)/(2*r)
+                return a+(x-a)*ratio,b+(y-b)*ratio
+        return precise(x),precise(y)
     def highlightFace(self,face=None):
         if self.highlight:self.r.RemoveActor(self.highlight)
         self.highlight=None
@@ -225,7 +237,7 @@ class Canvas(QVTKRenderWindowInteractor):
         p=e.position()
         if self.mode:
             x,y=self.point(p)
-            self.cursorInfo.emit('U %.1f    V %.1f mm'%(x,y))
+            self.cursorInfo.emit('U %.3f    V %.3f mm'%(x,y))
         if self.start is None:return
         if self.anchor:
             u,v=self.anchor;z=self.z+.03
