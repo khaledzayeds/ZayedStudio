@@ -80,7 +80,7 @@ def export(doc,filename):
     # Six individual 1:1 outlines, fixed inspection strip with 20 mm gaps.
     write_paths(list(contours(doc)),filename)
 
-def write_paths(paths,filename,shared=False):
+def write_paths(paths,filename,shared=False,open_count=0):
     data=[]
     def put(code,v):
         if isinstance(v,float):v=format(v,'.9f')
@@ -100,7 +100,7 @@ def write_paths(paths,filename,shared=False):
         x0=min(x for x,y in path);y0=min(y for x,y in path)
         if shared:x0=y0=cursor=0.
         put(0,'LWPOLYLINE');put(5,format(256+i,'X'));put(100,'AcDbEntity');put(8,name)
-        put(100,'AcDbPolyline');put(90,len(path));put(70,1)
+        put(100,'AcDbPolyline');put(90,len(path));put(70,0 if i<open_count else 1)
         for x,y in path:put(10,x-x0+cursor);put(20,y-y0)
         cursor+=max(x for x,y in path)-x0+20.
     put(0,'ENDSEC');put(0,'EOF')

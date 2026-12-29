@@ -142,6 +142,9 @@ class Bend:
     def loads(self,state):pass
     def execute(self,o):
         result=build(o.Source,history(o))
+        if getattr(o,'HingePattern','Off')!='Off':
+            import living_hinge as H
+            H.paths(o)
         o.Shape=result
         o.Placement=result.Placement
 

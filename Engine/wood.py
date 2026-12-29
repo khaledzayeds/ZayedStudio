@@ -84,6 +84,8 @@ def offset(w,r):
     raise ValueError('Offset failed. Check kerf • راجع عرض القطع')
 
 def export(p,path):
+    import living_hinge as H
+    slots=H.cuts(p)
     face=flat(p)
     loops=[]
     for w in sorted(face.Wires,key=lambda w:w.isSame(face.OuterWire)):
@@ -93,4 +95,4 @@ def export(p,path):
         if math.dist(pts[0],pts[-1])<1e-7:pts.pop()
         if len(pts)<3:raise ValueError('Contour too small • المسار صغير جدًا')
         loops.append(('CUT',pts))
-    panels.write_paths(loops,path,shared=True)
+    panels.write_paths(slots+loops,path,shared=True,open_count=len(slots))

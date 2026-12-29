@@ -12,6 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
+import hinge_ui as HU, living_hinge as H
 import wood, wood_bend as WB, bend_ui as BU
 import face_ops as O
 from depth_dialog import Depth
@@ -118,7 +119,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.10/نسخة تجريبية   0.10')))
+        self.head.addWidget(title(self.t('PREVIEW   0.11/نسخة تجريبية   0.11')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -173,6 +174,8 @@ class Studio(W.QMainWindow):
         if i==4:
             add('Wood Bend/ثنية خشب',lambda:BU.start(self),True)
             add('Add bend/إضافة ثنية',lambda:BU.add(self))
+            add('Living Hinges/شقوق الثني',lambda:HU.edit(self))
+
             add('Wood Base/لوح خشب',self.board)
             add('New sheet/صاج جديد',lambda:self.create(S.create),True)
             add('New box/علبة جديدة',lambda:self.create(B.create))
@@ -303,6 +306,9 @@ class Studio(W.QMainWindow):
             f.addWidget(W.QLabel('%.2f°    •    %.2f mm'%(WB.normal(WB.spec(o)),o.Center.Value)))
             f.addWidget(W.QLabel('%.2f°    •    R %.2f mm'%(o.BendAngle,o.InnerRadius.Value)))
             self.button(f,'Edit bend/تعديل الثنية',lambda:BU.start(self),'action')
+            style,pitch,*_=H.settings(o)
+            if style!='Off':f.addWidget(title(self.t(HU.labels[H.PATTERNS.index(style)])+'   •   %.2f mm'%pitch))
+            self.button(f,'Living Hinges/شقوق الثني',lambda:HU.edit(self))
             self.button(f,'Fold this bend/طي الثنية دي' if o.Flat else 'Unfold this bend/فرد الثنية دي',lambda:self.bend(not o.Flat,o))
             self.button(f,'Add bend/إضافة ثنية',lambda:BU.add(self))
         elif wood.tagged(o):
@@ -501,6 +507,8 @@ class Studio(W.QMainWindow):
         boards=[o for o in self.d.Objects if wood.tagged(o)]
         if len(boards)>1:raise ValueError(self.t('One board per part/لوح واحد لكل ملف'))
         if not boards and not self.d.getObject('BoxParameters') and not S.sheet(self.d):raise ValueError(self.t('Create a wood board, sheet or box first/أنشئ لوح خشب أو صاج أو علبة الأول'))
+        if boards and any(H.settings(o)[0]!='Off' for o in WB.features(self.d)) and any(not o.Flat for o in WB.features(self.d)):
+            raise ValueError(self.t('Unfold all bends before DXF/افرد كل الثنيات قبل تصدير DXF'))
         fn=self.output('dxf')
         if fn:
             if boards:wood.export(boards[0],fn)
@@ -550,7 +558,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from multi_test import run
+                from hinge_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)

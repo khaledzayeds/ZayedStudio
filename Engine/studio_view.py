@@ -100,7 +100,16 @@ class Canvas(QVTKRenderWindowInteractor):
         f=B.frame(o.Source)
         s=B.local(o.Source,f)
         b=s.BoundBox
+        import living_hinge as H
         for k in seq:
+            if not temporary and H.settings(k)[0]!='Off':
+                paths=[[tuple(f.multVec(B.V(x,y,b.ZMax+.08))) for x,y in line] for line in H.paths(k)]
+                slots=strokes(paths,(.07,.09,.12))
+                slots.GetProperty().SetLineWidth(1.7)
+                slots.PickableOff()
+                self.r.AddActor(slots)
+                self.items[slots]=o.Name
+                continue
             rad=math.radians(B.normal(B.spec(k)))
             n=B.V(math.cos(rad),math.sin(rad),0)
             center=n*k.Center.Value+B.V(0,0,b.Center.z)
