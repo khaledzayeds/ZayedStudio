@@ -72,13 +72,14 @@ def dependents(root):
 
 def remove(items):
     d=items[-1].Document
+    art_sources={o.ArtFace[0].Name for o in items if hasattr(o,'ArtFace')}
     bodies={b.Name for o in items if (b:=M.owner(o))}
     restore={x.Name for o in items for x in o.OutList if hasattr(x,'Shape')}
     with M.transaction(d,'Delete'):
         for o in items:d.removeObject(o.Name)
         for name in restore:
             obj=d.getObject(name)
-            if obj and not M.owner(obj):obj.Visibility=True
+            if obj and (name in art_sources or not M.owner(obj)):obj.Visibility=True
         for name in bodies:
             b=d.getObject(name)
             features=M.features(b)

@@ -37,6 +37,7 @@
 !/Tests/*.md
 !/Tests/*.png
 !/Tests/*.dxf
+!/Tests/Star24.svg
 !/Tests/*.FCStd
 !/Tests/measurements.json
 !/Tests/Studio-Loft.blend

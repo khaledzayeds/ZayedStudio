@@ -1,0 +1,105 @@
+"""Read linework without executing SVG scripts or following external resources."""
+import io, math, sys, re
+from pathlib import Path
+DEPS=Path(__file__).resolve().parents[1]/'P1'/'vector_deps'
+if str(DEPS) not in sys.path:sys.path.append(str(DEPS))
+
+def svg(path):
+    import svgelements as se
+    from defusedxml import ElementTree as ET
+    raw=path.read_bytes()
+    root=ET.fromstring(raw)
+    import xml.etree.ElementTree as xml
+    for node in root.iter():
+        tag=node.tag.split('}')[-1]
+        if tag in ('text','image','script','foreignObject','use','clipPath','mask','pattern','filter'):
+            raise ValueError('Convert text and effects to curves first • حوّل النصوص والتأثيرات لمنحنيات في كوريل')
+        # Convert physical lengths exactly before the SVG library rounds mm to inches.
+        for key in ('width','height','x','y','cx','cy','r','rx','ry','x1','x2','y1','y2'):
+            match=re.fullmatch(r'([0-9.+eE-]+)(mm|cm|in|pt|pc)',node.get(key,'').strip())
+            if match:
+                factor={'mm':96/25.4,'cm':96/2.54,'in':96,'pt':96/72,'pc':16}[match[2]]
+                node.set(key,str(float(match[1])*factor))
+    doc=se.SVG.parse(io.BytesIO(xml.tostring(root)),ppi=96,on_error='raise')
+    unit=25.4/96
+    for e in doc.elements():
+        if not isinstance(e,se.Shape):continue
+        p=se.Path(e)
+        p.reify()
+        color=str(e.stroke) if str(e.stroke)!='None' else str(e.fill)
+        label=(str(e.id or '')+' '+color).strip()[:80]
+        for section in p.as_subpaths():
+            points=[]
+            for seg in section:
+                def at(t):
+                    q=seg.point(t)
+                    return (float(q.x*unit),float(-q.y*unit))
+                if isinstance(seg,se.Move):
+                    points.append(at(1));continue
+                if not points:points.append(at(0))
+                def flatten(a,b,start,end,depth):
+                    mid=at((a+b)/2)
+                    def error(t):
+                        x,y=at(a+(b-a)*t)
+                        return math.hypot(x-start[0]*(1-t)-end[0]*t,y-start[1]*(1-t)-end[1]*t)
+                    if depth<13 and max(error(.25),error(.5),error(.75))>.035:
+                        flatten(a,(a+b)/2,start,mid,depth+1)
+                        flatten((a+b)/2,b,mid,end,depth+1)
+                    else:points.append(end)
+                flatten(0,1,points[-1],at(1),0)
+            yield label,points
+
+def dxf(path):
+    import ezdxf
+    from ezdxf import units,disassemble
+    from ezdxf.path import make_path
+    from shapely import line_merge
+    from shapely.geometry import MultiLineString
+    doc=ezdxf.readfile(path)
+    factor=units.conversion_factor(doc.units,units.MM) if doc.units else 1.
+    groups={}
+    for e in disassemble.recursive_decompose(doc.modelspace()):
+        typ=e.dxftype()
+        if typ not in ('LINE','ARC','CIRCLE','POLYLINE','LWPOLYLINE','ELLIPSE','SPLINE'):
+            raise ValueError('Unsupported DXF entity • حوّل العنصر لمنحنيات '+typ)
+        layer=doc.layers.get(e.dxf.layer)
+        if layer.is_off() or layer.is_frozen():continue
+        label=e.dxf.layer+' · '+str(e.dxf.color if e.dxf.color!=256 else layer.color)
+        pts=[]
+        for v in make_path(e).flattening(.035/factor,segments=4):
+            if abs(v.z*factor)>1e-5:raise ValueError('2D DXF only • اختار ملف ثنائي الأبعاد')
+            pts.append((round(v.x*factor,6),round(v.y*factor,6)))
+        if len(pts)<2:continue
+        if pts[0]==pts[-1]:yield label,pts
+        else:groups.setdefault(label,[]).append(pts)
+    for label,lines in groups.items():
+        merged=line_merge(MultiLineString(lines))
+        for part in getattr(merged,'geoms',[merged]):yield label,list(part.coords)
+
+def read(filename):
+    from shapely.geometry import LineString
+    path=Path(filename)
+    if path.stat().st_size>8_000_000:raise ValueError('Maximum artwork size 8 MB')
+    rows=[]
+    total=0
+    try:
+        for label,pts in (svg(path) if path.suffix.lower()=='.svg' else dxf(path)):
+            if len(pts)<2:continue
+            if any(not math.isfinite(x) or abs(x)>1e7 for pt in pts for x in pt):raise ValueError('Check drawing bounds')
+            if math.dist(pts[0],pts[-1])<1e-5:pts[-1]=pts[0]
+            pts=list(LineString(pts).simplify(.001).coords)
+            if len(set(pts))<2:continue
+            total+=len(pts)
+            if total>25000 or len(rows)>=500:raise ValueError('Simplify artwork • بسّط المسارات قبل الاستيراد')
+            closed=pts[0]==pts[-1]
+            name=label.lower()
+            op='Cut' if closed and ('cut' in name or 'قص' in name) else 'Engrave'
+            rows.append(dict(label=label,op=op,points=pts))
+    except ImportError as exc:raise ValueError('Run Setup-Artwork.cmd • شغّل مثبت أدوات الزخارف') from exc
+    if not rows:raise ValueError('No paths • مفيش مسارات قابلة للاستيراد')
+    pts=[p for row in rows for p in row['points']]
+    axes=list(zip(*pts))
+    width,height=[max(max(u)-min(u),.001) for u in axes]
+    cx,cy=[(min(u)+max(u))/2 for u in axes]
+    for row in rows:row['points']=[((x-cx)/width,(y-cy)/height) for x,y in row['points']]
+    return dict(filename=path.name,paths=rows,width=width,height=height,x=0.,y=0.,angle=0.,depth=.3,stroke=.5)

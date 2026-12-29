@@ -34,6 +34,8 @@ def transaction(d,label,source=None):
                 body=owner(source)
                 if body:targets.extend([body,*body.InListRecursive])
         for obj in set(targets):
+            if hasattr(obj,'ArtFace') and ('Invalid' in obj.State or obj.Shape.isNull()):
+                raise ValueError('Check artwork placement • راجع مكان الزخرفة')
             if hasattr(obj,'PatternKind') and ('Invalid' in obj.State or obj.Shape.isNull()):
                 raise ValueError('Check pattern spacing • راجع مسافات التكرار')
             if obj.TypeId in BOOL and ('Invalid' in obj.State or obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid()):

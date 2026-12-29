@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="80mm" viewBox="0 0 120 80">
+ <g transform="translate(60 40)" fill="none" stroke-width=".4">
+  <path id="Star" stroke="red" d="M0 -28 L7 -17 20 -20 17 -7 28 0 17 7 20 20 7 17 0 28 -7 17 -20 20 -17 7 -28 0 -17 -7 -20 -20 -7 -17 Z"/>
+  <path id="CutLeft" stroke="red" d="M-35 0 Q-48 -14 -56 0 Q-48 14 -35 0Z"/>
+  <path id="CutRight" stroke="red" d="M35 0 Q48 -14 56 0 Q48 14 35 0Z"/>
+  <path id="Engrave" stroke="blue" d="M-56 -16 L-36 -16 -26 -26 M26 -26 L36 -16 56 -16 M-56 16 L-36 16 -26 26 M26 26 L36 16 56 16"/>
+ </g>
+</svg>

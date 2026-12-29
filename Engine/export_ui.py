@@ -55,6 +55,16 @@ def start_blender(window,binary,fn):
 
 class ExportActions:
     def dxf(self):
+        import artwork
+        designs=[o for o in self.d.Objects if artwork.ours(o)]
+        if designs:
+            o=self.item()
+            if not artwork.ours(o):
+                if len(designs)!=1:raise ValueError(self.t('Select artwork/اختار الزخرفة من الشجرة'))
+                o=designs[0]
+            fn=self.output('dxf')
+            if fn:artwork.export_face(o,fn)
+            return
         if J.root(self.d):
             fn=self.output('dxf')
             if fn:J.export(self.d,fn)

@@ -23,6 +23,7 @@ import face_ops as O
 from depth_dialog import Depth
 import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
 from studio_view import Canvas
+import artwork as ART, artwork_ui as ARTUI
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 style="""
@@ -61,6 +62,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
+    if ART.ours(o):return True
     return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
@@ -144,7 +146,7 @@ class Studio(W.QMainWindow,ExportActions):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.23/نسخة تجريبية   0.23')))
+        self.head.addWidget(title(self.t('PREVIEW   0.24/نسخة تجريبية   0.24')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -207,6 +209,7 @@ class Studio(W.QMainWindow,ExportActions):
             bar=self.sketchActions
             add('Linear Pattern/تكرار خطي',lambda:SP.editor(self,'Linear'),True)
             add('Circular Pattern/تكرار دائري',lambda:SP.editor(self,'Circular'),True)
+            add('Artwork/زخرفة SVG · DXF',lambda:ARTUI.editor(self))
             for k in ['Gap/مسافة','Angle/زاوية','Trim/قص','Parallel/توازي','Tangent/تماس']:
                 add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
@@ -217,6 +220,7 @@ class Studio(W.QMainWindow,ExportActions):
         for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
+            add('Artwork/زخرفة SVG · DXF',lambda:ARTUI.editor(self),True)
             add('Wood Bend/ثنية خشب',lambda:BU.start(self),True)
             add('Add bend/إضافة ثنية',lambda:BU.add(self))
             add('Living Hinges/شقوق الثني',lambda:HU.edit(self))
@@ -373,6 +377,7 @@ class Studio(W.QMainWindow,ExportActions):
         f.addWidget(W.QLabel(o.Label))
         if self.face:
             f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
+            self.button(f,'Import artwork/استيراد زخرفة',lambda:ARTUI.editor(self),'action')
             if wood.base(o):self.button(f,'Wood Bend/ثنية خشب',lambda:BU.start(self),'action')
             self.button(f,'Hole profile/ارسم دائرة للقطع',lambda:self.onFace(True,'Circle'),'action')
             self.button(f,'Boss profile/ارسم مستطيل للبثق',lambda:self.onFace(False,'Rectangle'))
@@ -444,6 +449,13 @@ class Studio(W.QMainWindow,ExportActions):
             if o.TypeId==M.SK:
                 self.button(f,'Extrude/بثق',lambda:self.solid(False),'action')
                 self.button(f,'Cut/قطع',lambda:self.solid(True))
+        elif ART.ours(o):
+            import json
+            data=json.loads(o.Design)
+            f.addWidget(title(data['filename']))
+            f.addWidget(title('%.2f × %.2f mm'%(data['width'],data['height'])))
+            self.button(f,'Edit artwork/تعديل الزخرفة',lambda:ARTUI.editor(self,o),'action')
+            self.button(f,'Face DXF/تصدير الوجه DXF',self.dxf)
         elif O.linked(o):
             if not o.AllDepth:
                 field('Depth','Depth/العمق',o.Depth.Value)
@@ -655,6 +667,7 @@ class Studio(W.QMainWindow,ExportActions):
         if not n:return
         o=self.d.getObject(n.data(0,Q.UserRole))
         def supported(f):
+            if ART.ours(f):return True
             return f.TypeId in (M.SK,)+M.SOLIDS+M.BOOL or BP.ours(f) or O.linked(f) or F.ours(f)
         items=FD.dependents(o)
         if not all(supported(f) for f in items):
