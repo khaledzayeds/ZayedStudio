@@ -12,6 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
+import assembly as J, assembly_ui as JU
 import hinge_ui as HU, living_hinge as H
 import wood, wood_bend as WB, bend_ui as BU
 import face_ops as O
@@ -52,7 +53,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    return isinstance(getattr(o,"Proxy",None),WB.Bend) or O.linked(o) or o.TypeId in (M.SK,M.PAD,M.CUT) or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+    return o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,M.PAD,M.CUT) or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
     return [o for o in d.Objects if working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
@@ -119,10 +120,10 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.13/نسخة تجريبية   0.13')))
+        self.head.addWidget(title(self.t('PREVIEW   0.14/نسخة تجريبية   0.14')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
-        for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
+        for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع']):
             b=self.button(self.tabs,label,lambda i=i:self.ribbon(i),'tab')
             b.setCheckable(True);self.choices.append(b)
         self.tabs.addStretch()
@@ -183,7 +184,14 @@ class Studio(W.QMainWindow):
             add('New box/علبة جديدة',lambda:self.create(B.create))
             add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
             add('Cost/تكلفة',self.price)
-        if i in (4,5):add('DXF',self.dxf)
+        if i==6:
+            add('New assembly/تجميع جديد',lambda:JU.start(self),True)
+            add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
+            add('Add panel/إضافة لوح',lambda:JU.edit(self))
+            add('Explode/تفكيك',lambda:JU.explode(self,True))
+            add('Assemble/تركيب',lambda:JU.explode(self,False))
+            add('STEP',lambda:self.export('STEP'))
+        if i in (4,5,6):add('DXF',self.dxf)
         if i==5:
             add('Blender .blend/ملف Blender',self.blend,True)
             for ext in ('STEP','STL'):add(ext,lambda ext=ext:self.export(ext))
@@ -226,7 +234,7 @@ class Studio(W.QMainWindow):
             if self.d and self.d.FileName and Path(self.d.FileName).resolve()==path.resolve():
                 self.v.view('iso');return
             d=A.openDocument(str(path))
-        d.recompute();self.install(d,example);self.ribbon(0)
+        d.recompute();self.install(d,example);self.ribbon(6 if J.root(d) else 0)
     def output(self,ext):
         fn=W.QFileDialog.getSaveFileName(self,'Zayed Studio',str(ROOT/(self.d.Label+'.'+ext)),ext+' (*.'+ext+')')[0]
         if fn and not fn.lower().endswith('.'+ext.lower()):fn+='.'+ext
@@ -303,7 +311,9 @@ class Studio(W.QMainWindow):
         def field(k,label,val):
             f.addWidget(title(self.t(label)))
             w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
-        if isinstance(getattr(o,'Proxy',None),WB.Bend):
+        if J.root(self.d) and (o==J.root(self.d) or o in J.parts(self.d)):
+            JU.properties(self,o)
+        elif isinstance(getattr(o,'Proxy',None),WB.Bend):
             f.addWidget(title(self.t('Unfolded/مفرود') if o.Flat else self.t('Folded/مطوي')))
             f.addWidget(W.QLabel('%.2f°    •    %.2f mm'%(WB.normal(WB.spec(o)),o.Center.Value)))
             f.addWidget(W.QLabel('%.2f°    •    R %.2f mm'%(o.BendAngle,o.InnerRadius.Value)))
@@ -412,7 +422,7 @@ class Studio(W.QMainWindow):
         self.begin(mode)
         self.pending=cut
     def begin(self,mode):
-        if S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start a new part/افتح بارت جديد'))
+        if J.root(self.d) or S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start a new part/افتح بارت جديد'))
         self.pending=None;self.support=None
         b=M.bodies(self.d);seq=M.features(b[0]) if b else []
         if self.face:self.support=(self.d.getObject(self.face[0]),self.face[1])
@@ -514,6 +524,10 @@ class Studio(W.QMainWindow):
     def price(self):
         if P.Pricing(self).exec():self.changed()
     def dxf(self):
+        if J.root(self.d):
+            fn=self.output('dxf')
+            if fn:J.export(self.d,fn)
+            return
         boards=[o for o in self.d.Objects if wood.tagged(o)]
         if len(boards)>1:raise ValueError(self.t('One board per part/لوح واحد لكل ملف'))
         if not boards and not self.d.getObject('BoxParameters') and not S.sheet(self.d):raise ValueError(self.t('Create a wood board, sheet or box first/أنشئ لوح خشب أو صاج أو علبة الأول'))
@@ -568,7 +582,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from lab_test import run
+                from assembly_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)

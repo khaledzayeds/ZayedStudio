@@ -73,6 +73,8 @@ class Canvas(QVTKRenderWindowInteractor):
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
             board=wood.base(o.Source if o.Name.startswith('WoodBend') and hasattr(o,'Source') else o)
             if board:tint=wood.materials.get(board.BoardMaterial,tint)
+            if hasattr(o,'Assembly') and o.Name.startswith('Board'):
+                tint=[(.94,.64,.35),(.63,.36,.21),(.99,.81,.51),(.81,.47,.26)][int(o.Name[5:] or 0)%4]
             if s.Faces:
                 v,t=s.tessellate(.12)
                 points=[tuple(p) for p in v]
