@@ -7,7 +7,9 @@ PAD='PartDesign::Pad'
 CUT='PartDesign::Pocket'
 BODY='PartDesign::Body'
 DRESS=('PartDesign::Fillet','PartDesign::Chamfer')
-SOLIDS=(PAD,CUT)+DRESS
+FACE_OPS=('PartDesign::Thickness','PartDesign::Draft')
+SOLIDS=(PAD,CUT)+DRESS+FACE_OPS
+BOOL=('Part::Fuse','Part::Cut','Part::Common')
 def bodies(d):
     return [o for o in d.Objects if o.TypeId==BODY]
 def owner(o):
@@ -25,6 +27,8 @@ def transaction(d,label):
         yield
         if any('Touched' in x.State for x in d.Objects):d.recompute()
         for obj in d.Objects:
+            if obj.TypeId in BOOL and ('Invalid' in obj.State or obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid()):
+                raise ValueError('Boolean result invalid • راجع تقاطع الأجسام')
             if obj.Name.startswith('WoodBend') and 'Invalid' in obj.State:
                 raise ValueError('Check bend clearance • راجع مكان الثنية')
         d.commitTransaction()
@@ -32,11 +36,12 @@ def transaction(d,label):
         d.abortTransaction()
         d.recompute()
         raise
-def sketch(d,plane='XY',face=None):
+def sketch(d,plane='XY',face=None,body=None):
     with transaction(d,'Sketch'):
         bs=bodies(d)
-        if len(bs)>1:raise ValueError('One Body per Part • جسم واحد في كل ملف')
-        b=bs[0] if bs else d.addObject(BODY,'Body')
+        b=body or (owner(face[0]) if face else None)
+        if len(bs)>1 and not b:raise ValueError('Select a body • اختار جسم من الشجرة')
+        b=b or (bs[0] if bs else d.addObject(BODY,'Body'))
         s=b.newObject(SK,'Sketch')
         if face:
             obj,sub=face

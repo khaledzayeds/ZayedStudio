@@ -23,7 +23,7 @@ def path(a,b,p):
     x,y,r,start,sweep=arc(a,b,p)
     return [(x+r*math.cos(start+sweep*i/64),y+r*math.sin(start+sweep*i/64)) for i in range(65)]
 
-def build(d,support,frame,segments):
+def build(d,support,frame,segments,active=None):
     if not segments:raise ValueError('Empty profile • ارسم الأول')
     obj,sub=support or (None,None)
     with M.transaction(d,'Sketch chain'):
@@ -31,7 +31,9 @@ def build(d,support,frame,segments):
             s=d.addObject(M.SK,'Sketch')
         else:
             bodies=M.bodies(d)
-            body=bodies[0] if bodies else d.addObject(M.BODY,'Body')
+            body=M.owner(obj) if obj else active
+            if not body and len(bodies)>1:raise ValueError('Select a body • اختار جسم')
+            body=body or (bodies[0] if bodies else d.addObject(M.BODY,'Body'))
             s=body.newObject(M.SK,'Sketch')
         if obj:
             s.AttachmentSupport=[(obj,[sub])]

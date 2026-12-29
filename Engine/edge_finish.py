@@ -6,8 +6,8 @@ import wood,wood_bend
 def prop(kind):
     return {'Fillet':'Radius','Chamfer':'Size'}[kind]
 
-def source(d):
-    bodies=M.bodies(d)
+def source(d,body=None):
+    bodies=[body] if body else M.bodies(d)
     if len(bodies)!=1 or not M.features(bodies[0]):
         raise ValueError('Extrude a part first • اعمل بثق لقطعة الأول')
     obj=M.features(bodies[0])[-1]
@@ -30,7 +30,7 @@ def preview(src,kind,names,size):
 
 def apply(src,kind,names,size,edit=None):
     d=src.Document
-    tip=source(d)
+    tip=source(d,M.owner(src))
     if (edit is None and tip!=src) or (edit is not None and (edit.TypeId!='PartDesign::'+kind or edit.Base[0]!=src)):
         raise ValueError('Check source • راجع ترتيب العمليات')
     trial=preview(src,kind,names,size)

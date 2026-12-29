@@ -12,7 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
-import edge_ui as EU
+import edge_ui as EU, body_ops as BO, body_ui as BU2
 import assembly as J, assembly_ui as JU
 import hinge_ui as HU, living_hinge as H
 import wood, wood_bend as WB, bend_ui as BU
@@ -54,10 +54,12 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    return o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+    return o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
-    return [o for o in d.Objects if working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
+    for body in M.bodies(d):
+        if body.Name in BO.operands(d):used.update(k.Name for k in body.Group)
+    return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
 class Studio(W.QMainWindow):
     def __init__(self,test=False):
         super().__init__()
@@ -121,10 +123,10 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.15/نسخة تجريبية   0.15')))
+        self.head.addWidget(title(self.t('PREVIEW   0.16/نسخة تجريبية   0.16')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
-        for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع']):
+        for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
             b=self.button(self.tabs,label,lambda i=i:self.ribbon(i),'tab')
             b.setCheckable(True);self.choices.append(b)
         self.tabs.addStretch()
@@ -186,6 +188,10 @@ class Studio(W.QMainWindow):
             add('New box/علبة جديدة',lambda:self.create(B.create))
             add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
             add('Cost/تكلفة',self.price)
+        if i==7:
+            add('New body/جسم جديد',lambda:BU2.new(self),True)
+            for op,label in BU2.LABELS.items():add(label,lambda k=op:BU2.combine(self,k))
+            add('STEP',lambda:self.export('STEP'))
         if i==6:
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
             add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
@@ -218,6 +224,7 @@ class Studio(W.QMainWindow):
         else:e.ignore()
     def install(self,d,example=False):
         self.v.cancel();self.pending=None
+        self.bodyName=''
         old=self.d;self.d=d;self.d.UndoMode=1;self.example=example;self.dirty=False
         self.current='';self.refresh(True)
         if old and old.Name!=d.Name:A.closeDocument(old.Name)
@@ -263,10 +270,13 @@ class Studio(W.QMainWindow):
     def refresh(self,fit=False):
         self.d.recompute()
         objects=[o for o in self.d.Objects if working(o)]
+        owners={o.Name:b.Name for b in M.bodies(self.d) for o in b.Group}
         self.v.rebuild(visible(self.d),fit)
         self.tree.clear();self.nodes={}
         for o in objects:
-            n=W.QTreeWidgetItem(self.tree,[o.Label])
+            parent=self.nodes.get(owners.get(o.Name),self.tree)
+            n=W.QTreeWidgetItem(parent,[o.Label])
+            if parent!=self.tree:parent.setExpanded(True)
             if o.TypeId==M.SK:
                 state=E.state(o)
                 n.setText(0,{'fixed':'✓  ','free':'○  ','error':'!  '}[state]+o.Label)
@@ -288,12 +298,19 @@ class Studio(W.QMainWindow):
         self.statusBar().showMessage(o.Label+'  •  '+sub+'   '+self.t('Draw a rectangle or circle/ارسم مستطيل أو دائرة'))
         self.ribbon(1)
         self.populate()
+    def activeBody(self):
+        body=self.d.getObject(self.bodyName) if self.bodyName else None
+        if body and body.TypeId==M.BODY:return body
+        bodies=M.bodies(self.d)
+        return bodies[0] if len(bodies)==1 else None
     def pick(self,name):
         self.face=None;self.pending=None
         if self.v.mode:self.v.cancel()
         if self.v.highlight:self.v.highlightFace()
         self.current=name or ''
         s=self.item()
+        body=(s if s.TypeId==M.BODY else M.owner(s)) if s else None
+        if body:self.bodyName=body.Name
         self.v.notes.set(s if s and s.TypeId==M.SK else None)
         self.v.draw()
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
@@ -316,7 +333,19 @@ class Studio(W.QMainWindow):
         def field(k,label,val):
             f.addWidget(title(self.t(label)))
             w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
-        if J.root(self.d) and (o==J.root(self.d) or o in J.parts(self.d)):
+        if o.TypeId==M.BODY:
+            f.addWidget(title(self.t('Active body/الجسم النشط')))
+            self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
+            self.button(f,'Bodies/أجسام',lambda:self.ribbon(7))
+        elif o.TypeId in M.BOOL:
+            for operand in (o.Base,o.Tool):
+                self.button(f,operand.Label,lambda obj=operand:self.pick(obj.Name))
+        elif o.TypeId in M.FACE_OPS:
+            kind='Draft' if o.TypeId==M.FACE_OPS[1] else 'Shell'
+            f.addWidget(title('%.3f°'%o.Angle.Value if kind=='Draft' else '%.3f mm'%o.Value.Value))
+            f.addWidget(title(', '.join(o.Base[1])))
+            self.button(f,'Edit faces/تعديل الأوجه',lambda:EU.open_editor(self,kind,o),'action')
+        elif J.root(self.d) and (o==J.root(self.d) or o in J.parts(self.d)):
             JU.properties(self,o)
         elif isinstance(getattr(o,'Proxy',None),WB.Bend):
             f.addWidget(title(self.t('Unfolded/مفرود') if o.Flat else self.t('Folded/مطوي')))
@@ -379,6 +408,7 @@ class Studio(W.QMainWindow):
             if o.Shape.Solids:f.addWidget(title('%.2f mm³'%o.Shape.Volume))
         f.addStretch()
     def board(self):
+        if len(M.bodies(self.d))>1:raise ValueError(self.t("Wood Base needs a single body/لوح الخشب يحتاج جسم واحد"))
         o=wood.source(self.item())
         self.pick(o.Name)
         if wood.tagged(o):return
@@ -435,7 +465,9 @@ class Studio(W.QMainWindow):
     def begin(self,mode):
         if J.root(self.d) or S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start a new part/افتح بارت جديد'))
         self.pending=None;self.support=None
-        b=M.bodies(self.d);seq=M.features(b[0]) if b else []
+        self.sketchBody=self.activeBody()
+        if len(M.bodies(self.d))>1 and not self.sketchBody:raise ValueError(self.t('Select body/اختار جسم'))
+        seq=M.features(self.sketchBody) if self.sketchBody else []
         if self.face:self.support=(self.d.getObject(self.face[0]),self.face[1])
         elif seq:self.support=M.topface(seq[-1])
         if self.support:
@@ -444,7 +476,12 @@ class Studio(W.QMainWindow):
             if not isinstance(face.Surface,Part.Plane):raise ValueError(self.t('Pick a flat face/اختار وجه مستوٍ'))
             self.v.highlightFace(face)
             self.v.begin(mode,0,O.frame(face))
-        else:self.v.begin(mode,0)
+        else:
+            self.v.begin(mode,0)
+            if self.sketchBody and len(M.bodies(self.d))>1:
+                self.v.bodyHidden=list(self.v.items)
+                for a in self.v.bodyHidden:a.VisibilityOff()
+                self.v.draw()
     def profile(self,mode,a,b):
         if mode=='BendLine':return BU.drawn(self,a,b)
         x,y=a;u,v=b
@@ -452,7 +489,7 @@ class Studio(W.QMainWindow):
         pending=self.pending
         obj,sub=self.support or (None,None)
         external=obj and obj.TypeId not in M.SOLIDS
-        s=self.d.addObject(M.SK,'Sketch') if external else M.sketch(self.d)
+        s=self.d.addObject(M.SK,'Sketch') if external else M.sketch(self.d,body=self.sketchBody)
         try:
             with M.transaction(self.d,'Sketch'):
                 if obj:
@@ -593,7 +630,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from edge_test import run
+                from part_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)

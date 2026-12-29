@@ -1,0 +1,50 @@
+"""Independent PartDesign bodies and persistent native Part booleans."""
+import model as M
+import wood
+import FreeCAD as A
+
+OPS={'Union':'Part::Fuse','Subtract':'Part::Cut','Intersect':'Part::Common'}
+
+def operands(d):
+    return {x.Name for o in d.Objects if o.TypeId in M.BOOL for x in (o.Base,o.Tool) if x}
+
+def available(d):
+    used=operands(d)
+    return [o for o in d.Objects if o.TypeId in (M.BODY,)+M.BOOL and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
+
+def new(d):
+    if d.getObject('AssemblyData') or d.getObject('BoxParameters') or d.getObject('SheetBend') or any(wood.tagged(o) for o in d.Objects):
+        raise ValueError('Use a regular part • افتح ملف قطعة عادي')
+    if any(not M.features(b) for b in M.bodies(d)):
+        raise ValueError('Extrude the empty body first • اعمل بثق للجسم الفاضي الأول')
+    with M.transaction(d,'New Body'):
+        b=d.addObject(M.BODY,'Body')
+        b.Label='Body '+str(len(M.bodies(d)))
+        b.Visibility=True
+    return b
+
+def preview(op,a,b):
+    if not a or not b or a==b:raise ValueError('Select two different bodies • اختار جسمين مختلفين')
+    x,y=a.Shape,b.Shape
+    shape={'Union':x.fuse,'Subtract':x.cut,'Intersect':x.common}[op](y)
+    if shape.isNull() or not shape.Solids or not shape.isValid() or shape.Volume<1e-7:
+        raise ValueError('No valid solid • راجع التقاطع')
+    if op=='Subtract' and abs(shape.Volume-x.Volume)<1e-7:
+        raise ValueError('Tool misses target • مفيش تداخل')
+    return shape
+
+def combine(op,a,b):
+    d=a.Document
+    if a not in available(d) or b not in available(d):raise ValueError('Select available bodies • اختار جسمين متاحين')
+    expected=preview(op,a,b)
+    with M.transaction(d,op):
+        obj=d.addObject(OPS[op],op)
+        obj.Base=a
+        obj.Tool=b
+        obj.Refine=True
+        d.recompute()
+        if obj.Shape.isNull() or abs(obj.Shape.Volume-expected.Volume)>max(.0001,expected.Volume*1e-7):
+            raise ValueError('Invalid boolean • العملية غير صالحة')
+        a.Visibility=b.Visibility=False
+        obj.Visibility=True
+    return obj

@@ -140,7 +140,7 @@ class Pencil(C.QObject):
         if self.end is not None:raise ValueError(self.w.t('Set the arc curvature first/حدد انحناء القوس الأول'))
         if not self.segs:return self.stop()
         w=self.w
-        s=K.build(w.d,w.support,self.v.frame,self.segs)
+        s=K.build(w.d,w.support,self.v.frame,self.segs,w.sketchBody)
         self.stop();w.changed(s);w.ribbon(0)
         self.message(w.t('Closed profile/محيط مغلق') if s.Shape.Wires and s.Shape.Wires[0].isClosed() else w.t('Open profile/مسار مفتوح'))
     def duplicate(self,tool):

@@ -206,6 +206,8 @@ class Canvas(QVTKRenderWindowInteractor):
         else:self.view('top')
         self.mode=mode;self.setCursor(Q.CrossCursor);self.setFocus();self.draw()
     def cancel(self):
+        for a in getattr(self,'bodyHidden',[]):a.VisibilityOn()
+        self.bodyHidden=[]
         if self.mode=='BendLine' and hasattr(self,'bendBounds'):
             self.bounds=self.bendBounds
             del self.bendBounds
