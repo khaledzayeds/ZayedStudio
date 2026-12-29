@@ -96,7 +96,17 @@ class Canvas(QVTKRenderWindowInteractor):
     def guides(self,o,temporary=False):
         import wood_bend as B
         seq=B.features(o.Document)
-        if not seq or (not temporary and not all(k.Flat for k in seq)):return
+        if not seq:return
+        if not temporary and not all(k.Flat for k in seq):
+            from flex_rig import posed_slots
+            lines=posed_slots(seq)
+            if lines:
+                slots=strokes(lines,(.06,.08,.10))
+                slots.GetProperty().SetLineWidth(1.7)
+                slots.PickableOff()
+                self.r.AddActor(slots)
+                self.items[slots]=o.Name
+            return
         f=B.frame(o.Source)
         s=B.local(o.Source,f)
         b=s.BoundBox

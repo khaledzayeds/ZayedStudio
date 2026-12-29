@@ -119,7 +119,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.11/نسخة تجريبية   0.11')))
+        self.head.addWidget(title(self.t('PREVIEW   0.12/نسخة تجريبية   0.12')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender']):
@@ -175,6 +175,7 @@ class Studio(W.QMainWindow):
             add('Wood Bend/ثنية خشب',lambda:BU.start(self),True)
             add('Add bend/إضافة ثنية',lambda:BU.add(self))
             add('Living Hinges/شقوق الثني',lambda:HU.edit(self))
+            add('Fold study/معاينة الطي',self.study)
 
             add('Wood Base/لوح خشب',self.board)
             add('New sheet/صاج جديد',lambda:self.create(S.create),True)
@@ -309,6 +310,7 @@ class Studio(W.QMainWindow):
             style,pitch,*_=H.settings(o)
             if style!='Off':f.addWidget(title(self.t(HU.labels[H.PATTERNS.index(style)])+'   •   %.2f mm'%pitch))
             self.button(f,'Living Hinges/شقوق الثني',lambda:HU.edit(self))
+            self.button(f,'Fold study/معاينة الطي',self.study)
             self.button(f,'Fold this bend/طي الثنية دي' if o.Flat else 'Unfold this bend/فرد الثنية دي',lambda:self.bend(not o.Flat,o))
             self.button(f,'Add bend/إضافة ثنية',lambda:BU.add(self))
         elif wood.tagged(o):
@@ -490,6 +492,9 @@ class Studio(W.QMainWindow):
             self.d.recompute()
             list(B.contours(self.d))
         self.changed();self.v.view('fit')
+    def study(self):
+        from flex_ui import study
+        study(self)
     def bend(self,flat,target=None):
         bend=WB.feature(self.d)
         if bend:
@@ -558,7 +563,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from hinge_test import run
+                from flex_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)

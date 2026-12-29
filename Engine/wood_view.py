@@ -23,7 +23,7 @@ def texture():
     tex.InterpolateOn()
     return tex
 
-def shade(actor,board,points):
+def shade(actor,board,points,local=False):
     actor.GetProperty().SetSpecular(.09)
     if board.BoardMaterial=='MDF':return
     uv=vtkFloatArray()
@@ -32,7 +32,8 @@ def shade(actor,board,points):
     c,s=math.cos(a),math.sin(a)
     inv=board.Profile[0].Placement.inverse()
     for xyz in points:
-        p=inv.multVec(wood.M.V(*xyz))
+        p=wood.M.V(*xyz)
+        if not local:p=inv.multVec(p)
         uv.InsertNextTuple2((c*p.x+s*p.y)/230,(-s*p.x+c*p.y)/86)
     source=actor.GetMapper().GetInputAlgorithm().GetInput()
     source.GetPointData().SetTCoords(uv)
