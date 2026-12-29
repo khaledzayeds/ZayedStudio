@@ -4,6 +4,7 @@ import FreeCAD as A, Part, model as M
 import face_ops as O, sketch_chain as K
 import sketch_ops as X
 import sketch_snap
+import sketch_shapes as SS
 RELATIONS=['Horizontal/أفقي','Vertical/رأسي','Coincident/تطابق','Equal/تساوي','Concentric/متحد المركز','Perpendicular/تعامد','Symmetry/تماثل','Fix/تثبيت أو تحرير']
 EDIT=tuple(k.split('/')[0] for k in RELATIONS)+('Smart Dimension','Gap','Angle','Parallel','Tangent','Trim','Fillet','Chamfer','Extend','Separation')
 from studio_view import strokes
@@ -22,7 +23,8 @@ class Pencil(C.QObject):
         for part in (w.head,w.tabs,w.views):part.parentWidget().setEnabled(not on)
         for part in (w.tree,w.inspector):part.setEnabled(not on)
         for key,b in w.buttons.items():
-            b.setEnabled(not on or key in ('Line','Arc','Snap','Finish','Back','Cancel','Smart Dimension'))
+            b.setEnabled(not on or key in ('Snap','Finish','Back','Cancel') or
+                         (self.tool not in SS.CURVES and key in ('Line','Arc','Smart Dimension')))
         for key in ('Line','Arc','Smart Dimension'):
             if key in w.buttons:
                 w.buttons[key].setCheckable(True)
@@ -34,6 +36,7 @@ class Pencil(C.QObject):
         self.v.numeric.reset()
         if not self.active:
             self.typed={}
+            self.knots=[]
             self.w.begin(tool)
             self.segs=[];self.first=None;self.tip=None;self.end=None;self.external=[]
             self.snapGeometry=[];self.snapKey=None
@@ -46,7 +49,7 @@ class Pencil(C.QObject):
                 s=self.w.item()
                 self.snapGeometry=list(s.Geometry)
                 for i,g in enumerate(s.Geometry):
-                    if isinstance(g,(Part.LineSegment,Part.ArcOfCircle)):
+                    if isinstance(g,(Part.LineSegment,Part.ArcOfCircle,Part.BSplineCurve)) and not g.isClosed():
                         self.external.extend(tuple(s.getPoint(i,j))[:2] for j in (1,2))
             self.v.highlightFace()
         elif self.tool in EDIT:
@@ -104,6 +107,22 @@ class Pencil(C.QObject):
         self.overlays=[]
     def update(self,pos=None):
         self.reset()
+        if self.tool in SS.CURVES:
+            pts=self.knots[:]
+            if pos is not None:
+                pt,_=self.snapped(pos)
+                if not pts or math.dist(pt,pts[-1])>.001:pts.append(pt)
+            if len(pts)>1:self.add([pts],(.44,.68,.86),1)
+            if len(pts)>=3:
+                try:
+                    g=SS.curve(self.tool,pts)
+                    self.add([[tuple(p)[:2] for p in g.toShape().discretize(Deflection=.08)]],(.22,.98,.79),3)
+                except (ValueError,Part.OCCError):pass
+            r=4*self.tol()
+            self.add([[(x-r,y-r),(x+r,y-r),(x+r,y+r),(x-r,y+r),(x-r,y-r)] for x,y in pts],(1,.7,.2))
+            self.message(self.tool+'   '+str(len(self.knots))+'  •  '+self.w.t('Click points, first point closes, Enter finishes, Backspace undoes/اختار النقط، أول نقطة للإغلاق، Enter للإنهاء، Backspace للتراجع'))
+            self.v.draw()
+            return
         self.add([K.path(*s) for s in self.segs],(.26,.95,.88),3)
         tip=self.w.t('Click start/اختار البداية') if self.tip is None else self.w.t('Click end/اختار النهاية')
         if self.end is not None:tip=self.w.t('Click to set curvature/حدّد انحناء القوس')
@@ -131,6 +150,15 @@ class Pencil(C.QObject):
     def click(self,pos):
         if self.tool in EDIT:return self.edit(pos)
         pt,label=self.snapped(pos)
+        if self.tool in SS.CURVES:
+            if self.knots and math.dist(self.knots[-1],pt)<.001:return
+            if pt==self.first and len(self.knots)<3:return
+            if self.tool=='Bezier' and len(self.knots)>=11:raise ValueError('Finish with Enter • اضغط Enter للإنهاء')
+            self.knots.append(pt)
+            self.first=self.knots[0]
+            if len(self.knots)>1 and pt==self.first:return self.finish()
+            self.update(pos)
+            return
         if self.tip is None:self.first=self.tip=pt
         elif math.dist(pt,self.tip)<.001:return
         elif self.tool=='Arc' and self.end is None:self.end=pt
@@ -146,6 +174,11 @@ class Pencil(C.QObject):
         self.update(pos)
     def back(self):
         if not self.active:return
+        if self.tool in SS.CURVES:
+            if self.knots:self.knots.pop()
+            if not self.knots:self.first=None
+            self.update()
+            return
         if self.tool in EDIT:return self.stop()
         if self.end is not None:self.end=None
         elif self.segs:
@@ -164,6 +197,15 @@ class Pencil(C.QObject):
         self.message(self.w.t('Ready/جاهز'))
     def finish(self):
         if not self.active:return
+        if self.tool in SS.CURVES:
+            w=self.w
+            if not self.knots:return self.stop()
+            g=SS.curve(self.tool,self.knots)
+            s=K.build(w.d,w.support,self.v.frame,g,w.sketchBody,w.editing())
+            self.stop()
+            w.drawComplete(s)
+            self.message(w.t('Drag the amber control points/اسحب نقط التحكم البرتقالي'))
+            return
         if self.tool in EDIT:return self.stop()
         if self.end is not None:raise ValueError(self.w.t('Set the arc curvature first/حدد انحناء القوس الأول'))
         if not self.segs:return self.stop()
@@ -185,6 +227,8 @@ class Pencil(C.QObject):
         self.secondHit=None
         if not self.active and tool=='Smart Dimension' and len(self.v.notes.selected)==2:
             self.sk=self.v.notes.sketch
+            if any(i in self.v.notes.linked or isinstance(self.sk.Geometry[i],Part.BSplineCurve) for i in self.v.notes.selected):
+                raise ValueError('Select original lines, arcs or circles • اختار خطوط أو أقواس أو دوائر أصلية')
             pair=[(i,3 if isinstance(self.sk.Geometry[i],(Part.Circle,Part.ArcOfCircle)) and not pt else pt)
                   for i,pt in self.v.notes.selected.items()]
             self.dimensionPair(*pair)
@@ -203,6 +247,7 @@ class Pencil(C.QObject):
         self.v.notes.set(s)
         self.paths={}
         for i,g in enumerate(s.Geometry):
+            if i in self.v.notes.linked:continue
             if not isinstance(g,(Part.LineSegment,Part.Circle,Part.ArcOfCircle)):continue
             self.paths[i]=[(p.x,p.y) for p in g.toShape().discretize(Deflection=.04)]
         if not self.paths:

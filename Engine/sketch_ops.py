@@ -9,12 +9,17 @@ C=Sketcher.Constraint
 def check(s):
     d=s.Document
     d.recompute()
+    if getattr(s,'StudioPatterns',''):
+        import sketch_shapes
+        sketch_shapes.sync(s)
     if s.solve()!=0 or 'Invalid' in s.State:
         raise ValueError('Conflicting constraints • قيود متعارضة')
     M.check(M.owner(s));O.validate(d);F.check(d)
 
 def link_holes(s,selected=None):
     """Replace origin dimensions with native point-to-edge distances in one undo."""
+    from sketch_shapes import copies
+    linked=copies(s)
     lines=[i for i,g in enumerate(s.Geometry) if not s.getConstruction(i) and isinstance(g,Part.LineSegment)]
     invalid='Use one axis-aligned rectangle and internal circles • استخدم مستطيل واحد موازي للمحاور ودوائر داخله'
     if len(lines)!=4:raise ValueError(invalid)
@@ -33,7 +38,7 @@ def link_holes(s,selected=None):
     edits=[]
     names={c.Name for c in s.Constraints}
     for i,g in enumerate(s.Geometry):
-        if (selected is not None and selected!=i) or s.getConstruction(i) or not isinstance(g,Part.Circle):continue
+        if i in linked or (selected is not None and selected!=i) or s.getConstruction(i) or not isinstance(g,Part.Circle):continue
         x,y=g.Center.x,g.Center.y
         for axis,options in [('X',[(x-left,'Left'),(right-x,'Right')]),('Y',[(y-bottom,'Bottom'),(top-y,'Top')])]:
             distance,side=min(options)

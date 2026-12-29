@@ -41,9 +41,14 @@ def build(d,support,frame,segments,active=None,existing=None,typed=None):
             s.MapMode='FlatFace';d.recompute()
             s.AttachmentOffset=s.Placement.inverse().multiply(frame);d.recompute()
         elif not existing and frame:s.Placement=frame
+        if isinstance(segments,Part.BSplineCurve):
+            import sketch_ops
+            s.addGeometry(segments,False)
+            sketch_ops.check(s)
+            return s
         ends={}
         for i,g in enumerate(s.Geometry):
-            if isinstance(g,(Part.LineSegment,Part.ArcOfCircle)):
+            if isinstance(g,(Part.LineSegment,Part.ArcOfCircle,Part.BSplineCurve)) and not g.isClosed():
                 for j in (1,2):ends[tuple(s.getPoint(i,j))[:2]]=(i,j)
         constraints=[]
         def vec(a):return V(a[0],a[1],0)
@@ -99,6 +104,9 @@ def dimension(s,i,value):
                 raise ValueError('Dimension is driven by an expression')
             s.setDatum(idx,float(value))
         s.Document.recompute()
+        if getattr(s,'StudioPatterns',''):
+            import sketch_shapes
+            sketch_shapes.sync(s)
         if s.solve()!=0 or 'Invalid' in s.State or abs(measure(s,i)[1]-value)>.001:
             raise ValueError('Conflicting dimension • البعد متعارض مع القيود')
         M.check(M.owner(s));O.validate(s.Document);F.check(s.Document)

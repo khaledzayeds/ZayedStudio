@@ -145,6 +145,9 @@ def resize(o,idx,value,angle=False):
         elif idx==-1:o.Length=value
         else:o.setDatum(idx,math.radians(value) if angle else float(value))
         d.recompute()
+        if getattr(o,'StudioPatterns',''):
+            import sketch_shapes
+            sketch_shapes.sync(o)
         check(b)
         import zayed_forms
         zayed_forms.check(d)

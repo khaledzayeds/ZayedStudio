@@ -2,6 +2,7 @@
 from PySide6 import QtCore as C,QtWidgets as W
 import FreeCAD as A
 import direct_edit as E, model as M
+import sketch_shapes as SS
 Q=C.Qt
 
 class Handles(C.QObject):
@@ -48,7 +49,7 @@ class Handles(C.QObject):
         self.notes.selection=None
         self.s=self.notes.sketch;self.start=self.v.xy(pos)
         self.key=key;self.pt=pt;self.tx=None;self.moved=False
-        self.active='label' if key is not None else 'point'
+        self.active='label' if key is not None else 'pole' if pt[1]<0 else 'point'
         if key is not None:
             _,x,y,_=next(k for k in self.notes.labels if k[0]==key)
             self.shift=(x-self.start[0],y-self.start[1])
@@ -91,7 +92,15 @@ class Handles(C.QObject):
         x,y=self.v.xy(pos)
         if not self.moved and abs(x-self.start[0])+abs(y-self.start[1])<4:return
         self.moved=True
-        if self.active=='label':
+        if self.active=='pole':
+            i,j=self.pt
+            self.pending=self.coords(pos)
+            g=SS.moved(self.s.Geometry[i],-j,*self.pending)
+            def world(q):return tuple(self.s.Placement.multVec(q))
+            self.notes.controls[i]=[world(q) for q in g.getPoles()]
+            index=next(k for k,item in enumerate(self.notes.items) if item[0]==i)
+            self.notes.paths[index]=[world(q) for q in g.toShape().discretize(Deflection=.06)]
+        elif self.active=='label':
             a,b=self.notes.anchors[self.key]
             self.notes.offsets[str(self.key)]=(round(x+self.shift[0]-a,2),round(y+self.shift[1]-b,2))
         else:
@@ -118,6 +127,9 @@ class Handles(C.QObject):
         try:
             if cancel:
                 if tx:tx.cancel()
+            elif self.moved and active=='pole':
+                SS.edit_pole(self.s,self.pt[0],-self.pt[1],*self.pending)
+                changed=True
             elif self.moved and active=='label':
                 E.place(self.s,self.notes.offsets);changed=True
             elif tx:

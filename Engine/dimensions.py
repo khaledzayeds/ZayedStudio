@@ -8,6 +8,7 @@ import Part
 import direct_edit as E
 import sketch_chain as K
 import sketch_ops
+import sketch_shapes as SS
 
 def fmt(n):return ('%.3f'%n).rstrip('0').rstrip('.')
 def vec(a,b):return (b[0]-a[0],b[1]-a[1])
@@ -27,15 +28,24 @@ class Notes:
         self.selected={}
         self.selection=None;self.marks=[];self.errors=[];self.badges=[];self.construction=set()
         self.remove();self.items=[];self.points=[];self.paths=[];self.handles=[];self.sketch=s
+        self.controls={}
         if s is None:return
+        linked=self.linked=SS.copies(s)
         self.offsets=E.slots(s);self.status=E.state(s)
         def world(p):return tuple(s.Placement.multVec(p))
         for i,g in enumerate(s.Geometry):
             if s.getConstruction(i):self.construction.add(i)
+            if isinstance(g,Part.BSplineCurve):
+                path=[world(p) for p in g.toShape().discretize(Deflection=.06)]
+                self.paths.append(path)
+                self.items.append((i,'curve',path[0],path[-1],'',None))
+                if i not in linked:self.controls[i]=[world(p) for p in g.getPoles()]
+                continue
             if not isinstance(g,(Part.LineSegment,Part.ArcOfCircle,Part.Circle)):continue
             k,val,idx=K.measure(s,i)
             ids=(1,2,3) if isinstance(g,Part.ArcOfCircle) else (3,) if isinstance(g,Part.Circle) else (1,2)
-            for j in ids:self.points.append((i,j,world(s.getPoint(i,j))))
+            if i not in linked:
+                for j in ids:self.points.append((i,j,world(s.getPoint(i,j))))
             path=g.toShape().discretize(Deflection=.06)
             self.paths.append([world(p) for p in path])
             if isinstance(g,Part.LineSegment):
@@ -130,7 +140,7 @@ class Notes:
         self.remove()
         self.anchors={};self.handles=[];self.badges=[]
         if not self.items or self.v.solidPreview:return
-        if not self.v.mode or self.v.mode in ('Rectangle','Circle','Line','Arc'):
+        if not self.v.mode or self.v.mode in ('Rectangle','Circle','Line','Arc')+SS.CURVES:
             color=E.COLORS[self.status]
             rgb=tuple(int(color[i:i+2],16)/255 for i in (1,3,5))
             self.poly([[self.project(p) for p in path] for path in self.paths],rgb,2.5)
@@ -141,6 +151,12 @@ class Notes:
                     self.poly([[self.project(p) for p in path]],color,4)
             self.handles=[(i,j,self.project(p)) for i,j,p in self.points]
             self.poly([[(x-4,y-4),(x+4,y-4),(x+4,y+4),(x-4,y+4),(x-4,y-4)] for i,j,(x,y) in self.handles],rgb,2.8)
+            if not self.v.mode:
+                for i,pts in self.controls.items():
+                    screen=[self.project(p) for p in pts]
+                    self.poly([screen],(.48,.68,.86),1.3)
+                    self.handles.extend((i,-j,pt) for j,pt in enumerate(screen,1))
+                    self.poly([[(x-5,y-5),(x+5,y-5),(x+5,y+5),(x-5,y+5),(x-5,y-5)] for x,y in screen],(1,.68,.19),3)
         if not self.v.mode:self.symbols()
         if not self.enabled:return
         W,H=self.v.GetRenderWindow().GetSize()
@@ -152,6 +168,7 @@ class Notes:
         bounds=[(min(v),max(v)) for v in zip(*center)]
         center=tuple(sum(v)/len(v) for v in zip(*center))
         for i,k,a,b,label,idx in self.items:
+            if k=='curve' or i in self.linked:continue
             p,q=self.project(a),self.project(b)
             d=unit(vec(p,q));n=normal(d)
             mid=plus(p,vec(p,q),.5)

@@ -56,6 +56,10 @@ class Canvas(QVTKRenderWindowInteractor):
         self.grid.GetProperty().SetOpacity(.19);self.grid.GetProperty().SetLineWidth(1)
         self.axes=[strokes([[(-500,0,0),(500,0,0)]],(.78,.31,.32)),strokes([[(0,-500,0),(0,500,0)]],(.16,.65,.49))]
         self.bounds=(-80,160,-65,145,-20,40)
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        # VTK rescales world geometry, but the dimension actors use display pixels.
+        if hasattr(self,'notes') and self.notes.items:self.notes.render()
     def draw(self):
         self.r.ResetCameraClippingRange()
         self.notes.render()
@@ -270,7 +274,7 @@ class Canvas(QVTKRenderWindowInteractor):
         if self.start is None:return
         if self.anchor:
             a=self.anchor;b=self.point(e.position());mode=self.mode
-            if a==b and mode in ('Rectangle','Circle'):
+            if mode in ('Rectangle','Circle') and (a==b or (e.position()-self.start).manhattanLength()<2):
                 self.awaiting=True
                 self.numeric.show(e.position())
                 return

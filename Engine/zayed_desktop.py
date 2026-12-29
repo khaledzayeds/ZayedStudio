@@ -23,6 +23,7 @@ import face_ops as O
 from depth_dialog import Depth
 import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
 from studio_view import Canvas
+import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 style="""
 QWidget{background:#182433;color:#e3ebf4;font:13px 'Segoe UI'}
@@ -83,6 +84,7 @@ class Studio(W.QMainWindow,ExportActions):
         center=W.QWidget();self.setCentralWidget(center)
         lay=W.QVBoxLayout(center);lay.setContentsMargins(0,0,0,0);lay.setSpacing(0)
         self.head=row(lay);self.tabs=row(lay);self.actions=row(lay)
+        self.sketchActions=row(lay)
         self.split=W.QSplitter()
         lay.addWidget(self.split,1)
         self.tools=W.QWidget();self.split.addWidget(self.tools)
@@ -133,7 +135,7 @@ class Studio(W.QMainWindow,ExportActions):
         w=W.QDoubleSpinBox();w.setLocale(C.QLocale.c());w.setRange(low,1e6);w.setDecimals(4);w.setValue(val)
         w.setSuffix('°' if angle else '');w.setLayoutDirection(Q.LeftToRight);return w
     def shell(self):
-        for l in (self.head,self.tabs,self.views,self.actions):
+        for l in (self.head,self.tabs,self.views,self.actions,self.sketchActions):
             clear(l);l.parentWidget().setLayoutDirection(Q.RightToLeft if self.ar else Q.LeftToRight)
         self.tools.setLayoutDirection(Q.RightToLeft if self.ar else Q.LeftToRight)
         self.inspector.setLayoutDirection(self.tools.layoutDirection())
@@ -142,7 +144,7 @@ class Studio(W.QMainWindow,ExportActions):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.22/نسخة تجريبية   0.22')))
+        self.head.addWidget(title(self.t('PREVIEW   0.23/نسخة تجريبية   0.23')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -169,8 +171,10 @@ class Studio(W.QMainWindow,ExportActions):
     def ribbon(self,i):
         self.tab=i
         for j,b in enumerate(self.choices):b.setChecked(j==i)
-        clear(self.actions);self.buttons={}
-        def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=self.button(self.actions,label,fn,'action' if hot else '')
+        clear(self.actions);clear(self.sketchActions);self.buttons={}
+        self.sketchActions.parentWidget().setVisible(i==1)
+        bar=self.actions
+        def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=self.button(bar,label,fn,'action' if hot else '')
         if i==0:
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
             add('Wood Base/لوح خشب',self.board)
@@ -189,6 +193,8 @@ class Studio(W.QMainWindow,ExportActions):
             add('Modify/تعديل',self.modifyMenu)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
             add('Arc/قوس',lambda:self.pencil.start('Arc'))
+            add('Spline/سبلاين',lambda:self.pencil.start('Spline'))
+            add('Bezier/بيزيه',lambda:self.pencil.start('Bezier'))
             add('Rectangle/مستطيل',lambda:self.begin('Rectangle'))
             add('Circle/دائرة',lambda:self.begin('Circle'))
             add('Snap/التقاط',self.pencil.toggle)
@@ -198,12 +204,16 @@ class Studio(W.QMainWindow,ExportActions):
             add('Back/تراجع',self.pencil.back)
             add('Finish/إنهاء',self.finishSketch,bool(self.editName))
             if self.editing():add('Extrude/بثق',lambda:self.solid(False))
+            bar=self.sketchActions
+            add('Linear Pattern/تكرار خطي',lambda:SP.editor(self,'Linear'),True)
+            add('Circular Pattern/تكرار دائري',lambda:SP.editor(self,'Circular'),True)
             for k in ['Gap/مسافة','Angle/زاوية','Trim/قص','Parallel/توازي','Tangent/تماس']:
                 add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
                 add(k,lambda k=k:self.pencil.duplicate(k.split('/')[0]))
             for b in self.buttons.values():b.setStyleSheet('padding:6px 6px')
             add('Cancel/إلغاء',lambda:self.pencil.stop() if self.pencil.active else self.v.cancel())
+            self.sketchActions.addStretch()
         for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
@@ -514,6 +524,16 @@ class Studio(W.QMainWindow,ExportActions):
         if self.element>=s.GeometryCount:self.element=0
         i=self.element
         geom=s.Geometry[i]
+        group=SS.pattern_for(s,i)
+        if group:
+            self.button(f,'Edit pattern/تعديل التكرار',lambda:SP.editor(self,None,group),'action')
+            if i in SS.copies(s):
+                f.addWidget(title(self.t('Linked copy. Edit the original./نسخة مرتبطة، عدّل العنصر الأصلي')))
+                return
+        if isinstance(geom,Part.BSplineCurve):
+            f.addWidget(title(self.t('Curve • Drag amber control points/منحنى • اسحب نقط التحكم البرتقالي')))
+            f.addWidget(title(self.t('Control points/نقط التحكم')+'   '+str(geom.NbPoles)))
+            return
         kind='Circle/دائرة' if isinstance(geom,Part.Circle) else 'Arc/قوس' if isinstance(geom,Part.ArcOfCircle) else 'Line/خط'
         labels={'Width':'Width/عرض','Height':'Height/ارتفاع','CenterX':'Center X/مركز X','CenterY':'Center Y/مركز Y','Diameter':'Diameter/قطر','Radius':'Radius/نصف القطر','X':'X','Y':'Y'}
         labels.update(EdgeLeft='From left/من اليسار',EdgeRight='From right/من اليمين',
