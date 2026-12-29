@@ -1,0 +1,5 @@
+# Desktop 0.15 · Fillet and Chamfer
+
+- PASS Tests/edge_engine.py. Two vertical rear edges, front top chamfer and Ø22 through pocket on an extrusion. Changed width 120 to 170 mm, radius 9 to 12 mm and chamfer 3 to 5 mm. Checked the actual referenced edge positions, tip, visibility and analytic volume. Invalid 500 mm radius rejected. Saved, closed, reopened and changed radius again to 10 mm. The fixture is saved at R12.
+- The initial separate preview windows passed input checks but left a corrupted viewport and a VTK output window. Replaced them with two renderers in the existing viewport. Repeated Tests/edge_test.py via Studio.pyw --test. PASS mouse selection, second edge via list, invalid size disables Apply, valid preview, both operations and edit from tree. Visually checked the split view and the restored main scene after reopening.
+- PASS node build.cjs roadmap logic. Tested dimension changes with unchanged topology only. Scope is the native single-body extrusion workflow, excluding Wood Base and assemblies.

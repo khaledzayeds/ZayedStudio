@@ -27,7 +27,7 @@ def build(d,support,frame,segments):
     if not segments:raise ValueError('Empty profile • ارسم الأول')
     obj,sub=support or (None,None)
     with M.transaction(d,'Sketch chain'):
-        if obj and obj.TypeId not in (M.PAD,M.CUT):
+        if obj and obj.TypeId not in M.SOLIDS:
             s=d.addObject(M.SK,'Sketch')
         else:
             bodies=M.bodies(d)

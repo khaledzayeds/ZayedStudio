@@ -1,0 +1,170 @@
+"""Two synchronized renderers in the existing viewport. No extra OpenGL windows."""
+from PySide6 import QtWidgets as W,QtCore as C,QtGui as G
+import Part,FreeCAD as A
+from studio_view import strokes,actor,vtkRenderer
+import edge_finish as E
+
+Q=C.Qt
+LABELS={'Fillet':'Fillet/تدوير الحواف','Chamfer':'Chamfer/شطف الحواف'}
+SIZES={'Fillet':'Radius/نصف القطر','Chamfer':'Equal distance/مسافة الشطف المتساوية'}
+
+class Editor(W.QWidget):
+    def __init__(self,w,kind,src,edit):
+        super().__init__(w.tools)
+        self.w,self.kind,self.src,self.edit=w,kind,src,edit
+        self.input=w.v
+        self.mark=None
+        self.ready=False
+        self.edges=src.Shape.Edges
+        self.selected=list(edit.Base[1]) if edit else []
+        self.hideList=[x for x in (w.head.parentWidget(),w.tabs.parentWidget(),w.actions.parentWidget(),w.views.parentWidget(),w.tree,w.meta,w.treeTitle,w.inspector) if not x.isHidden()]
+        self.oldTools=w.tools.isHidden()
+        self.shortcuts=[s for s in w.findChildren(G.QShortcut) if s.isEnabled()]
+        self.escape=G.QShortcut(G.QKeySequence('Esc'),self)
+        self.escape.activated.connect(self.reject)
+        side=W.QVBoxLayout(self)
+        title=W.QLabel(w.t(LABELS[kind])+'   ·   '+src.Label)
+        title.setWordWrap(True)
+        title.setStyleSheet('color:#65dfca;font-weight:bold')
+        side.addWidget(title)
+        side.addWidget(W.QLabel(w.t(SIZES[kind])))
+        self.amount=w.spin(getattr(edit,E.prop(kind)).Value if edit else 2,.001)
+        self.amount.setSuffix(' mm')
+        self.amount.setSingleStep(.5)
+        side.addWidget(self.amount)
+        row=W.QHBoxLayout()
+        side.addLayout(row)
+        for text,key in [('ISO','iso'),('Top/علوي','top'),('Fit/احتواء','fit')]:
+            w.button(row,text,lambda k=key:self.fit(k))
+        self.counter=W.QLabel()
+        side.addWidget(self.counter)
+        self.options=W.QListWidget()
+        self.options.setMinimumWidth(145)
+        self.options.setLayoutDirection(Q.LeftToRight)
+        side.addWidget(self.options,1)
+        for i,e in enumerate(self.edges,1):
+            key='Edge%d'%i
+            item=W.QListWidgetItem('%s   ·   %.2f'%(key,e.Length))
+            item.setData(Q.UserRole,key)
+            item.setCheckState(Q.Checked if key in self.selected else Q.Unchecked)
+            self.options.addItem(item)
+        w.button(side,'Clear/مسح الاختيار',self.clear)
+        self.info=W.QLabel()
+        self.info.setWordWrap(True)
+        side.addWidget(self.info)
+        self.apply=w.button(side,'Apply/تطبيق',self.commit,'action')
+        self.apply.setEnabled(False)
+        self.cancel=w.button(side,'Cancel/إلغاء',self.reject)
+        self.timer=C.QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.preview)
+        self.options.itemChanged.connect(self.queue)
+        self.amount.valueChanged.connect(self.queue)
+        self.result=vtkRenderer()
+        self.result.SetBackground(.11,.19,.25)
+        self.result.SetBackground2(.22,.32,.38)
+        self.result.GradientBackgroundOn()
+        self.result.SetViewport(.5,0,1,1)
+        self.result.SetActiveCamera(w.v.cam)
+        self.result.InteractiveOff()
+    def start(self):
+        w=self.w
+        w.edgeEditor=self
+        for x in self.hideList:x.hide()
+        for s in self.shortcuts:s.setEnabled(False)
+        w.tools.show()
+        w.tools.layout().addWidget(self)
+        self.show()
+        v=w.v
+        v.rebuild([self.src])
+        for a in [v.grid]+v.axes:a.VisibilityOff()
+        v.r.SetViewport(0,0,.5,1)
+        v.GetRenderWindow().AddRenderer(self.result)
+        w.statusBar().showMessage(w.t('LEFT   •   Pick edges                    RIGHT   •   Live preview                    Esc   •   Cancel/الشمال لاختيار الحواف    •    اليمين للمعاينة    •    اسحب للدوران    •    Esc للإلغاء'))
+        self.ready=True
+        C.QTimer.singleShot(0,self.initial)
+    def initial(self):
+        if self.ready:
+            self.fit('iso')
+            self.queue()
+    def fit(self,key):
+        self.input.view(key)
+        self.input.cam.SetParallelScale(self.input.cam.GetParallelScale()*1.23)
+        self.input.draw()
+    def reject(self):
+        self.finish(None)
+    def finish(self,obj):
+        if not self.ready:return
+        self.ready=False
+        self.timer.stop()
+        w=self.w
+        w.edgeEditor=None
+        w.v.GetRenderWindow().RemoveRenderer(self.result)
+        w.v.r.SetViewport(0,0,1,1)
+        self.hide()
+        self.deleteLater()
+        for x in self.hideList:x.show()
+        for s in self.shortcuts:s.setEnabled(True)
+        if self.oldTools:w.tools.hide()
+        w.statusBar().clearMessage()
+        if obj:w.changed(obj)
+        else:w.refresh()
+        w.v.view('iso')
+    def pick(self,name,point):
+        if not name:return
+        vertex=Part.Vertex(A.Vector(*point))
+        distance,i=min((e.distToShape(vertex)[0],i) for i,e in enumerate(self.edges))
+        tol=2*self.input.cam.GetParallelScale()*12/max(1,self.input.height())
+        if distance>tol:
+            self.info.setText(self.w.t('Click closer to an edge/اضغط أقرب للحافة'))
+            return
+        item=self.options.item(i)
+        item.setCheckState(Q.Unchecked if item.checkState()==Q.Checked else Q.Checked)
+        self.options.scrollToItem(item)
+    def clear(self):
+        with C.QSignalBlocker(self.options):
+            for i in range(self.options.count()):self.options.item(i).setCheckState(Q.Unchecked)
+        self.queue()
+    def queue(self,*_):
+        if not self.ready:return
+        self.apply.setEnabled(False)
+        self.selected=[self.options.item(i).data(Q.UserRole) for i in range(self.options.count())
+                       if self.options.item(i).checkState()==Q.Checked]
+        self.counter.setText(self.w.t('Selected/المحدد')+'   %d'%len(self.selected))
+        if self.mark is not None:self.input.r.RemoveActor(self.mark)
+        self.mark=None
+        if self.selected:
+            paths=[[tuple(p) for p in self.src.Shape.getElement(n).discretize(Deflection=.05)] for n in self.selected]
+            self.mark=strokes(paths,(1,.66,.09))
+            self.mark.GetProperty().SetLineWidth(5)
+            self.mark.PickableOff()
+            self.input.r.AddActor(self.mark)
+        self.input.draw()
+        self.timer.start(85)
+    def preview(self):
+        self.result.RemoveAllViewProps()
+        self.input.draw()
+        if not self.selected:
+            self.info.setText(self.w.t('Select an edge in the first view or list. Drag to orbit./اختار حافة من العرض الأول أو القائمة. اسحب للدوران.'))
+            return
+        try:
+            trial=E.preview(self.src,self.kind,self.selected,self.amount.value())
+            points,tri=trial.tessellate(.07)
+            self.result.AddActor(actor([tuple(p) for p in points],tri,(.4,.82,.92)))
+            self.result.AddActor(strokes([[tuple(p) for p in edge.discretize(Deflection=.05)] for edge in trial.Edges],(.03,.11,.15)))
+            self.input.draw()
+            self.info.setText(self.w.t('Preview volume/حجم المعاينة')+'   %.2f mm³'%trial.Volume)
+            self.apply.setEnabled(True)
+        except Exception as e:
+            self.info.setText(str(e)[:180])
+    def commit(self):
+        try:self.obj=E.apply(self.src,self.kind,self.selected,self.amount.value(),self.edit)
+        except Exception as e:
+            self.info.setText(str(e)[:180])
+            return
+        self.finish(self.obj)
+
+def open_editor(w,kind,edit=None):
+    if w.pencil.active or w.v.mode:raise ValueError(w.t('Finish sketching first/أنهي الرسم الأول'))
+    src=edit.Base[0] if edit else E.source(w.d)
+    Editor(w,kind,src,edit).start()

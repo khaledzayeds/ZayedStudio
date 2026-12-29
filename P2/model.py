@@ -6,6 +6,8 @@ SK='Sketcher::SketchObject'
 PAD='PartDesign::Pad'
 CUT='PartDesign::Pocket'
 BODY='PartDesign::Body'
+DRESS=('PartDesign::Fillet','PartDesign::Chamfer')
+SOLIDS=(PAD,CUT)+DRESS
 def bodies(d):
     return [o for o in d.Objects if o.TypeId==BODY]
 def owner(o):
@@ -13,7 +15,7 @@ def owner(o):
 def check(b):
     if not b:return
     for o in b.Group:
-        if o.TypeId not in [SK,PAD,CUT]:continue
+        if o.TypeId not in (SK,)+SOLIDS:continue
         if 'Invalid' in o.State or (o.TypeId!=SK and (o.Shape.isNull() or len(o.Shape.Solids)!=1 or not o.Shape.isValid())):
             raise ValueError(o.Label+' • '+o.getStatusString())
 @contextmanager
@@ -67,12 +69,12 @@ def profile(s,kind,values):
     s.Document.recompute()
     if not s.FullyConstrained:raise ValueError('Constraint error • راجع الأبعاد')
 def features(b):
-    return [f for f in b.Group if f.TypeId in (PAD,CUT)]
+    return [f for f in b.Group if f.TypeId in SOLIDS]
 def solid(s,cut,length,reverse=False,through=False,configure=None):
     b=owner(s)
     if not b or not s.GeometryCount:raise ValueError('Closed sketch required • ارسم محيط مقفول')
     prev=features(b)
-    if any(o.Profile and o.Profile[0]==s for o in prev):raise ValueError('Edit the existing feature • عدّل العملية الموجودة')
+    if any(getattr(o,'Profile',None) and o.Profile[0]==s for o in prev):raise ValueError('Edit the existing feature • عدّل العملية الموجودة')
     if cut and not prev:raise ValueError('Extrude first • اعمل بثق الأول')
     if prev and b.Group.index(s)<b.Group.index(prev[-1]):raise ValueError('Create a new sketch after the last feature • ارسم بعد آخر عملية')
     d=s.Document

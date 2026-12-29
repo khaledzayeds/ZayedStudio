@@ -20,7 +20,7 @@ def base(s):
     b=M.owner(s)
     if b:
         seq=M.features(b)
-        if any(f.Profile and f.Profile[0]==s for f in seq) or (seq and b.Group.index(s)<b.Group.index(seq[-1])):
+        if any(getattr(f,'Profile',None) and f.Profile[0]==s for f in seq) or (seq and b.Group.index(s)<b.Group.index(seq[-1])):
             raise ValueError('Create a new sketch on a face • ارسم اسكتش جديد على وجه الجسم')
         return seq[-1] if seq else None
     if s.AttachmentSupport:return s.AttachmentSupport[0][0]

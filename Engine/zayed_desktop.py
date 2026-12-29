@@ -12,6 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
+import edge_ui as EU
 import assembly as J, assembly_ui as JU
 import hinge_ui as HU, living_hinge as H
 import wood, wood_bend as WB, bend_ui as BU
@@ -53,7 +54,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    return o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,M.PAD,M.CUT) or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+    return o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
     return [o for o in d.Objects if working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
@@ -120,7 +121,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.14/نسخة تجريبية   0.14')))
+        self.head.addWidget(title(self.t('PREVIEW   0.15/نسخة تجريبية   0.15')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع']):
@@ -152,6 +153,7 @@ class Studio(W.QMainWindow):
         if i==0:
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
             add('Wood Base/لوح خشب',self.board)
+            for kind,label in EU.LABELS.items():add(label,lambda k=kind:EU.open_editor(self,k))
             add('Move section/نقل مقطع',self.moveSketch)
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
         if i==1:
@@ -202,6 +204,8 @@ class Studio(W.QMainWindow):
         answer=b.question(self,'Zayed Studio',self.t('Save changes?/حفظ التغييرات؟'),b.Save|b.Discard|b.Cancel,b.Cancel)
         return answer==b.Discard or (answer==b.Save and self.save())
     def closeEvent(self,e):
+        if getattr(self,'edgeEditor',None):
+            self.edgeEditor.reject();e.ignore();return
         if self.grips.active:self.grips.finish(True)
         if self.pencil.active:
             if W.QMessageBox.question(self,'Zayed Studio',self.t('Discard unfinished sketch?/تجاهل الرسم الجاري؟'))!=W.QMessageBox.Yes:
@@ -272,9 +276,10 @@ class Studio(W.QMainWindow):
         self.meta.setText('mm    •    '+str(len(self.v.scene))+self.t(' meshes/ شبكات'))
         self.pick(self.current);self.caption()
     def chooseFace(self,name,point):
+        if getattr(self,'edgeEditor',None):return self.edgeEditor.pick(name,point)
         self.pick(name)
         o=self.item()
-        if not o or not (o.TypeId in (M.PAD,M.CUT) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
+        if not o or not (o.TypeId in M.SOLIDS or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
         try:sub=O.nearest(o,point)
         except ValueError as e:
             self.statusBar().showMessage(str(e),5000);return
@@ -327,6 +332,12 @@ class Studio(W.QMainWindow):
             self.button(f,'Add bend/إضافة ثنية',lambda:BU.add(self))
         elif wood.tagged(o):
             self.boardFields(o)
+        elif o.TypeId in M.DRESS:
+            kind=o.TypeId.split('::')[-1]
+            f.addWidget(title(self.t(EU.SIZES[kind])+'   %.3f mm'%getattr(o,EU.E.prop(kind)).Value))
+            f.addWidget(title(', '.join(o.Base[1])))
+            self.button(f,'Edit edges/تعديل الحواف',lambda:EU.open_editor(self,kind,o),'action')
+            self.button(f,o.Base[0].Label,lambda:self.pick(o.Base[0].Name))
         elif o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
                 state=E.state(o)
@@ -440,7 +451,7 @@ class Studio(W.QMainWindow):
         if mode=='Rectangle' and min(abs(x-u),abs(y-v))<.01:return
         pending=self.pending
         obj,sub=self.support or (None,None)
-        external=obj and obj.TypeId not in (M.PAD,M.CUT)
+        external=obj and obj.TypeId not in M.SOLIDS
         s=self.d.addObject(M.SK,'Sketch') if external else M.sketch(self.d)
         try:
             with M.transaction(self.d,'Sketch'):
@@ -582,7 +593,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from assembly_test import run
+                from edge_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)

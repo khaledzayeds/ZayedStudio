@@ -10,7 +10,7 @@ def tagged(o):
     return o is not None and o.TypeId==M.PAD and hasattr(o,'BoardMaterial')
 
 def base(o):
-    if not o or o.TypeId not in (M.PAD,M.CUT):return None
+    if not o or o.TypeId not in M.SOLIDS:return None
     b=M.owner(o)
     if b:
         first=M.features(b)[0]
