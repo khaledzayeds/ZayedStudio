@@ -2,15 +2,17 @@
 import model as M
 import wood
 import FreeCAD as A
+import body_pattern as P
 
 OPS={'Union':'Part::Fuse','Subtract':'Part::Cut','Intersect':'Part::Common'}
 
 def operands(d):
-    return {x.Name for o in d.Objects if o.TypeId in M.BOOL for x in (o.Base,o.Tool) if x}
+    used={x.Name for o in d.Objects if o.TypeId in M.BOOL for x in (o.Base,o.Tool) if x}
+    return used|{o.Source.Name for o in d.Objects if P.ours(o) and o.Source}
 
 def available(d):
     used=operands(d)
-    return [o for o in d.Objects if o.TypeId in (M.BODY,)+M.BOOL and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
+    return [o for o in d.Objects if (o.TypeId in (M.BODY,)+M.BOOL or P.ours(o)) and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
 
 def new(d):
     if d.getObject('AssemblyData') or d.getObject('BoxParameters') or d.getObject('SheetBend') or any(wood.tagged(o) for o in d.Objects):

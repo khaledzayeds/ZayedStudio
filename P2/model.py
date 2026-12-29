@@ -27,6 +27,8 @@ def transaction(d,label):
         yield
         if any('Touched' in x.State for x in d.Objects):d.recompute()
         for obj in d.Objects:
+            if hasattr(obj,'PatternKind') and ('Invalid' in obj.State or obj.Shape.isNull()):
+                raise ValueError('Check pattern spacing • راجع مسافات التكرار')
             if obj.TypeId in BOOL and ('Invalid' in obj.State or obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid()):
                 raise ValueError('Boolean result invalid • راجع تقاطع الأجسام')
             if obj.Name.startswith('WoodBend') and 'Invalid' in obj.State:

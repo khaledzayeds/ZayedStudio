@@ -12,6 +12,7 @@ import FreeCAD as A,Part,Sketcher
 from sketch_mouse import Pencil
 from handles import Handles
 import direct_edit as E
+import body_pattern as BP, pattern_ui as PU
 import edge_ui as EU, body_ops as BO, body_ui as BU2
 import assembly as J, assembly_ui as JU
 import hinge_ui as HU, living_hinge as H
@@ -54,11 +55,12 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    return o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+    return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
+    used.update(BO.operands(d))
     for body in M.bodies(d):
-        if body.Name in BO.operands(d):used.update(k.Name for k in body.Group)
+        if body.Name in used:used.update(k.Name for k in body.Group)
     return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
 class Studio(W.QMainWindow):
     def __init__(self,test=False):
@@ -123,7 +125,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.16/نسخة تجريبية   0.16')))
+        self.head.addWidget(title(self.t('PREVIEW   0.17/نسخة تجريبية   0.17')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -190,6 +192,7 @@ class Studio(W.QMainWindow):
             add('Cost/تكلفة',self.price)
         if i==7:
             add('New body/جسم جديد',lambda:BU2.new(self),True)
+            for mode,label in PU.LABELS.items():add(label,lambda k=mode:PU.open_editor(self,k))
             for op,label in BU2.LABELS.items():add(label,lambda k=op:BU2.combine(self,k))
             add('STEP',lambda:self.export('STEP'))
         if i==6:
@@ -337,6 +340,11 @@ class Studio(W.QMainWindow):
             f.addWidget(title(self.t('Active body/الجسم النشط')))
             self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
             self.button(f,'Bodies/أجسام',lambda:self.ribbon(7))
+        elif BP.ours(o):
+            f.addWidget(title(self.t(PU.LABELS[o.PatternKind])))
+            f.addWidget(W.QLabel(self.t('Solids/مجسمات')+'   × '+str(len(o.Shape.Solids))))
+            self.button(f,'Edit operation/تعديل العملية',lambda:PU.open_editor(self,o.PatternKind,o),'action')
+            self.button(f,o.Source.Label,lambda:self.pick(o.Source.Name))
         elif o.TypeId in M.BOOL:
             for operand in (o.Base,o.Tool):
                 self.button(f,operand.Label,lambda obj=operand:self.pick(obj.Name))
@@ -630,7 +638,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from part_test import run
+                from pattern_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)
