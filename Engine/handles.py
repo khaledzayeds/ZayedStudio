@@ -20,16 +20,29 @@ class Handles(C.QObject):
         if abs(direction.z)<.035:raise ValueError('Switch to a face-on view • اختار منظر عمودي على الاسكتش')
         q=p-direction*(p.z/direction.z)
         return q.x,q.y
-    def press(self,pos):
+    def press(self,pos,ctrl=False):
         key=self.notes.label_at(pos)
         pt=None if key is not None else self.notes.handle_at(pos)
         self.v.setFocus()
+        if not ctrl:self.notes.selected.clear()
+        if ctrl and pt:
+            self.selectEdge(*pt,True)
+            self.suppress=True
+            return True
         if key is None and pt is None:
             hit=self.notes.select(pos)
             if hit:
                 self.suppress=True
-                if hit[0]=='Geometry':self.w.focusElement(hit[1])
+                if hit[0]=='Geometry':self.selectEdge(hit[1],0,ctrl)
+                else:self.notes.selected.clear()
                 self.message('Delete to remove selection/اضغط Delete لمسح المحدد')
+                return True
+            if self.w.editing():
+                self.box=W.QRubberBand(W.QRubberBand.Rectangle,self.v)
+                self.origin=pos.toPoint()
+                self.active='box'
+                self.box.setGeometry(C.QRect(self.origin,self.origin))
+                self.box.show()
                 return True
             return False
         self.notes.selection=None
@@ -41,7 +54,40 @@ class Handles(C.QObject):
             self.shift=(x-self.start[0],y-self.start[1])
         self.v.setFocus();self.v.setCursor(Q.ClosedHandCursor)
         return True
+    def selectEdge(self,i,pt,ctrl):
+        ids=self.notes.selected
+        if ctrl and i in ids:del ids[i]
+        else:ids[i]=pt
+        self.notes.selection=('Geometry',next(reversed(ids))) if ids else None
+        if ids:self.w.focusElement(next(reversed(ids)))
+        self.v.draw()
+    def boxSelect(self):
+        area=self.box.geometry()
+        if area.width()<4 or area.height()<4:return
+        crossing=area.left()<self.origin.x()
+        size=self.v.devicePixelRatioF()
+        for item,path in zip(self.notes.items,self.notes.paths):
+            pts=[]
+            for pt in path:
+                x,y=self.notes.project(pt)
+                pts.append(C.QPoint(round(x/size),round(self.v.height()-1-y/size)))
+            inside=all(area.contains(p) for p in pts)
+            if crossing and not inside:
+                corners=[area.topLeft(),area.topRight(),area.bottomRight(),area.bottomLeft(),area.topLeft()]
+                borders=[C.QLineF(a,b) for a,b in zip(corners,corners[1:])]
+                inside=any(area.contains(p) for p in pts) or any(
+                    C.QLineF(a,b).intersects(edge)[0]==C.QLineF.BoundedIntersection
+                    for a,b in zip(pts,pts[1:]) for edge in borders)
+            if inside:self.notes.selected[item[0]]=0
+        if self.notes.selected:
+            last=next(reversed(self.notes.selected))
+            self.notes.selection=('Geometry',last)
+            self.w.focusElement(last)
+        self.v.draw()
     def move(self,pos):
+        if self.active=='box':
+            self.box.setGeometry(C.QRect(self.origin,pos.toPoint()).normalized())
+            return
         x,y=self.v.xy(pos)
         if not self.moved and abs(x-self.start[0])+abs(y-self.start[1])<4:return
         self.moved=True
@@ -60,6 +106,12 @@ class Handles(C.QObject):
         self.v.draw()
     def finish(self,cancel=False):
         if not self.active:return
+        if self.active=='box':
+            self.active=None
+            self.box.hide()
+            self.box.deleteLater()
+            if not cancel:self.boxSelect()
+            return
         active=self.active;self.active=None;self.v.unsetCursor()
         tx=self.tx;self.tx=None
         changed=False
@@ -120,7 +172,7 @@ class Handles(C.QObject):
                 self.finish(True);self.suppress=True
                 self.w.run(lambda:self.edit(key));return True
         if t==T.MouseButtonPress and e.button()==Q.LeftButton:
-            return self.press(e.position())
+            return self.press(e.position(),bool(e.modifiers() & Q.ControlModifier))
         if t==T.MouseMove and not e.buttons():
             cursor=Q.ArrowCursor
             if self.notes.label_at(e.position()) is not None:cursor=Q.SizeAllCursor

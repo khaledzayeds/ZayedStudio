@@ -83,7 +83,7 @@ def features(b):
     return [f for f in b.Group if f.TypeId in SOLIDS]
 def solid(s,cut,length,reverse=False,through=False,configure=None):
     b=owner(s)
-    if not b or not s.GeometryCount:raise ValueError('Closed sketch required • ارسم محيط مقفول')
+    if not b or not s.Shape.Wires:raise ValueError('Closed sketch required • ارسم محيط مقفول')
     prev=features(b)
     if any(getattr(o,'Profile',None) and o.Profile[0]==s for o in prev):raise ValueError('Edit the existing feature • عدّل العملية الموجودة')
     if cut and not prev:raise ValueError('Extrude first • اعمل بثق الأول')

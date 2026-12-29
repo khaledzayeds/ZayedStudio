@@ -13,6 +13,7 @@ from sketch_mouse import Pencil, RELATIONS
 import foundation as FD, sketch_ops as X
 from handles import Handles
 import direct_edit as E
+from dynamic_input import Input
 import body_pattern as BP, pattern_ui as PU
 import edge_ui as EU, body_ops as BO, body_ui as BU2
 import assembly as J, assembly_ui as JU
@@ -98,6 +99,7 @@ class Studio(W.QMainWindow):
         self.views=row(mid)
         self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);mid.addWidget(self.v,1)
         self.v.profileSnap=lambda:self.pencil.snap
+        self.v.numeric=Input(self)
         self.element=0
         self.v.picked.connect(lambda name,p:self.run(lambda:self.chooseFace(name,p)))
         self.v.drawn.connect(lambda mode,a,b:self.run(lambda:self.profile(mode,a,b)))
@@ -135,7 +137,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.19/نسخة تجريبية   0.19')))
+        self.head.addWidget(title(self.t('PREVIEW   0.20/نسخة تجريبية   0.20')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -179,6 +181,7 @@ class Studio(W.QMainWindow):
             self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
             self.actions.addWidget(self.planes)
             add('Relations/قيود',self.sketchMenu)
+            add('Modify/تعديل',self.modifyMenu)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
             add('Arc/قوس',lambda:self.pencil.start('Arc'))
             add('Rectangle/مستطيل',lambda:self.begin('Rectangle'))
@@ -571,6 +574,18 @@ class Studio(W.QMainWindow):
             self.v.notes.selection=None
             self.v.draw()
             dlg.deleteLater()
+    def convertFace(self):
+        if not self.face:raise ValueError(self.t('Select a planar body face/اختار وجه مستوٍ من الجسم'))
+        obj=self.d.getObject(self.face[0])
+        s=X.convert(obj,self.face[1])
+        self.changed(s);self.editSketch()
+    def modifyMenu(self):
+        menu=W.QMenu(self)
+        for label in ['Fillet/تدوير ركن','Chamfer/شطف ركن','Extend/تمديد','Separation/مسافة عمودية']:
+            menu.addAction(self.t(label),lambda checked=False,k=label:self.run(lambda:self.pencil.smart(k.split('/')[0])))
+        menu.addAction(self.t('Convert entities/تحويل حواف الوجه'),lambda:self.run(self.convertFace))
+        menu.exec(G.QCursor.pos())
+        menu.deleteLater()
     def sketchMenu(self):
         menu=W.QMenu(self)
         for label in RELATIONS:
@@ -586,7 +601,14 @@ class Studio(W.QMainWindow):
         if not hit or not s or s.TypeId!=M.SK or (construction and hit[0]!='Geometry'):
             self.statusBar().showMessage(self.t('Select geometry or a constraint/اختار عنصر أو علامة قيد'),4000)
             return
-        X.modify(s,'Construction' if construction else hit[0],hit[1])
+        if len(self.v.notes.selected)>1 and hit[0]=='Geometry':
+            with M.transaction(s.Document,'Selection'):
+                for i in sorted(self.v.notes.selected,reverse=True):
+                    if construction:s.toggleConstruction(i)
+                    else:s.delGeometry(i)
+                if not construction and hasattr(s,'StudioLabels'):s.StudioLabels='{}'
+                X.check(s)
+        else:X.modify(s,'Construction' if construction else hit[0],hit[1])
         if hit[0]=='Geometry' and not construction:self.element=0
         self.changed(s)
     def treeMenu(self,pos):
@@ -625,6 +647,7 @@ class Studio(W.QMainWindow):
         self.begin(mode)
         self.pending=cut
     def begin(self,mode):
+        self.v.numeric.reset()
         if J.root(self.d) or S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start a new part/افتح بارت جديد'))
         self.pending=None;self.support=None
         self.sketchBody=self.activeBody()

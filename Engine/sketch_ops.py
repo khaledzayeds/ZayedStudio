@@ -118,6 +118,105 @@ def duplicate(s,kind,param):
 def point(s,i,j):
     return s.getPoint(i,j)
 
+def corner(s,i,endpoint,radius,chamfer):
+    if radius<=0:raise ValueError('Positive size required')
+    p=point(s,i,endpoint)
+    adjacent=[j for j,g in enumerate(s.Geometry) if i!=j and not s.getConstruction(j)
+              and isinstance(g,Part.LineSegment) and min((p-g.StartPoint).Length,(p-g.EndPoint).Length)<1e-6]
+    if len(adjacent)!=1 or s.getConstruction(i) or not isinstance(s.Geometry[i],Part.LineSegment):
+        raise ValueError('Pick a corner between two lines • اختار ركن بين خطين')
+    j=adjacent[0]
+    if chamfer:
+        a,b=s.Geometry[i],s.Geometry[j]
+        if abs((a.EndPoint-a.StartPoint).dot(b.EndPoint-b.StartPoint))>1e-6:
+            raise ValueError('Chamfer requires a right angle • اختار ركن قائم')
+    with M.transaction(s.Document,'Chamfer' if chamfer else 'Fillet'):
+        n=s.GeometryCount
+        s.fillet(i,endpoint,float(radius),True,True,chamfer)
+        if s.GeometryCount<=n or not isinstance(s.Geometry[n],Part.ArcOfCircle):
+            raise ValueError('Corner is too small • راجع مقاس الركن')
+        k=s.addConstraint(C('Radius',n,float(radius)))
+        s.renameConstraint(k,('Chamfer' if chamfer else 'Fillet')+str(n+1))
+        check(s)
+        return n
+
+def extend_to(s,i,end,j):
+    if i==j or not isinstance(s.Geometry[i],Part.LineSegment):
+        raise ValueError('Pick a line end then a boundary • اختار طرف خط ثم الحد')
+    p=point(s,i,end)
+    v=p-point(s,i,3-end)
+    v.normalize()
+    target=s.Geometry[j].toShape()
+    length=max((p-q.Point).Length for q in target.Vertexes)+target.Length+1
+    hits=Part.makeLine(p,p+v*length).section(target).Vertexes
+    dist=min(((q.Point-p).Length for q in hits if (q.Point-p).Length>1e-6),default=None)
+    if not dist:raise ValueError('No intersection ahead • مفيش تقاطع في الاتجاه ده')
+    with M.transaction(s.Document,'Extend'):
+        s.extend(i,float(dist),end)
+        check(s)
+        if (point(s,i,end)-(p+v*dist)).Length>1e-5:raise ValueError('Constrained end • الطرف مقيد')
+
+def convert(obj,sub):
+    d=obj.Document
+    face=obj.Shape.getElement(sub)
+    if not M.owner(obj) or not isinstance(face.Surface,Part.Plane):
+        raise ValueError('Choose a planar body face • اختار وجه مستوٍ من جسم')
+    with M.transaction(d,'Convert entities'):
+        s=M.owner(obj).newObject(M.SK,'Sketch')
+        s.AttachmentSupport=[(obj,[sub])]
+        s.MapMode='FlatFace'
+        d.recompute()
+        for e in face.Edges:
+            j=next(k for k,h in enumerate(obj.Shape.Edges,1) if h.isSame(e))
+            s.addExternal(obj.Name,'Edge'+str(j),True)
+        check(s)
+        if len(s.Shape.Edges)!=len(face.Edges):raise ValueError('Incomplete projection')
+        import foundation
+        foundation.region(s)
+    return s
+
+def lock(s,i):
+    existing=next((k for k,c in enumerate(s.Constraints) if c.Type=='Block' and c.First==i),None)
+    with M.transaction(s.Document,'Fix'):
+        if existing is None:s.addConstraint(C('Block',i))
+        else:s.delConstraint(existing)
+        check(s)
+
+def symmetry(s,a,b,axis):
+    if axis in (a[0],b[0]) or a==b or not isinstance(s.Geometry[axis],Part.LineSegment):
+        raise ValueError('Pick two points then a separate axis • اختار نقطتين ثم محور مستقل')
+    with M.transaction(s.Document,'Symmetric'):
+        s.addConstraint(C('Symmetric',*a,*b,axis))
+        check(s)
+
+def projection(s,i,a,j):
+    p=point(s,i,a)
+    line=s.Geometry[j]
+    v=line.EndPoint-line.StartPoint
+    v.normalize()
+    q=line.StartPoint+v*v.dot(p-line.StartPoint)
+    return p,q
+
+def separation(s,first,second,value):
+    i,a=first;j,b=second
+    if i==j or value<=0:raise ValueError('Pick separate features')
+    if b:i,a,j,b=j,b,i,a
+    with M.transaction(s.Document,'Separation'):
+        if not a:
+            g,h=s.Geometry[i],s.Geometry[j]
+            u=g.EndPoint-g.StartPoint;v=h.EndPoint-h.StartPoint
+            if u.cross(v).Length>1e-7*u.Length*v.Length:raise ValueError('Choose parallel lines')
+            if not any(c.Type=='Parallel' and {c.First,c.Second}=={i,j} for c in s.Constraints):
+                aligned=any(all(any(c.Type==key and c.First==n for c in s.Constraints) for n in (i,j))
+                            for key in ('Horizontal','Vertical'))
+                if not aligned:s.addConstraint(C('Parallel',i,j))
+            a=1
+        k=s.addConstraint(C('Distance',i,a,j,float(value)))
+        s.renameConstraint(k,'NormalGap'+str(k+1))
+        check(s)
+        p,q=projection(s,i,a,j)
+        if abs((p-q).Length-value)>1e-5:raise ValueError('Distance conflict')
+
 def pair(s,kind,first,second,value):
     i,a=first;j,b=second
     if first==second:raise ValueError('Choose different points • اختار نقطتين مختلفتين')

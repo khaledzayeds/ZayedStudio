@@ -23,6 +23,7 @@ class Notes:
         for a in self.actors:self.v.r.RemoveViewProp(a)
         self.actors=[];self.labels=[]
     def set(self,s=None):
+        self.selected={}
         self.selection=None;self.marks=[];self.errors=[];self.badges=[];self.construction=set()
         self.remove();self.items=[];self.points=[];self.paths=[];self.handles=[];self.sketch=s
         if s is None:return
@@ -43,7 +44,11 @@ class Notes:
                 p=g.value((g.FirstParameter+g.LastParameter)*.5 if arc else .7)
                 self.items.append((i,'radial',world(g.Center),world(p),('R' if arc else 'Ø')+fmt(val),idx))
         for j,c in enumerate(s.Constraints):
-            symbols={'Horizontal':'H','Vertical':'V','Coincident':'C','Equal':'=','Tangent':'T','Parallel':'//','Perpendicular':'L'}
+            symbols={'Horizontal':'H','Vertical':'V','Coincident':'C','Equal':'=','Tangent':'T','Parallel':'//','Perpendicular':'L','Block':'F','Symmetric':'S'}
+            if c.Type=='Distance' and c.Name.startswith('NormalGap'):
+                import sketch_ops
+                p,q=sketch_ops.projection(s,c.First,c.FirstPos,c.Second)
+                self.items.append((-j-1,'gap',world(p),world(q),fmt(c.Value),j))
             if c.Type in symbols and c.First>=0:
                 g=s.Geometry[c.First]
                 symbol=symbols[c.Type]
@@ -130,8 +135,8 @@ class Notes:
             self.poly([[self.project(p) for p in path] for path in self.paths],rgb,2.5)
             for item,path in zip(self.items,self.paths):
                 i=item[0]
-                if self.selection==('Geometry',i) or i in self.construction:
-                    color=(1,.51,.07) if self.selection==('Geometry',i) else (.72,.52,1)
+                if self.selection==('Geometry',i) or i in self.selected or i in self.construction:
+                    color=(1,.51,.07) if self.selection==('Geometry',i) or i in self.selected else (.72,.52,1)
                     self.poly([[self.project(p) for p in path]],color,4)
             self.handles=[(i,j,self.project(p)) for i,j,p in self.points]
             self.poly([[(x-4,y-4),(x+4,y-4),(x+4,y+4),(x-4,y+4),(x-4,y-4)] for i,j,(x,y) in self.handles],rgb,2.8)

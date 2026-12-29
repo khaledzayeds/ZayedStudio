@@ -23,7 +23,7 @@ def path(a,b,p):
     x,y,r,start,sweep=arc(a,b,p)
     return [(x+r*math.cos(start+sweep*i/64),y+r*math.sin(start+sweep*i/64)) for i in range(65)]
 
-def build(d,support,frame,segments,active=None,existing=None):
+def build(d,support,frame,segments,active=None,existing=None,typed=None):
     if not segments:raise ValueError('Empty profile • ارسم الأول')
     obj,sub=support or (None,None)
     with M.transaction(d,'Sketch chain'):
@@ -47,12 +47,17 @@ def build(d,support,frame,segments,active=None,existing=None):
                 for j in (1,2):ends[tuple(s.getPoint(i,j))[:2]]=(i,j)
         constraints=[]
         def vec(a):return V(a[0],a[1],0)
-        for a,b,p in segments:
+        for index,(a,b,p) in enumerate(segments):
             if math.dist(a,b)<.001:raise ValueError('Zero length')
             if p is None:
                 i=s.addGeometry(Part.LineSegment(vec(a),vec(b)),False)
                 if a[0]==b[0]:constraints.append(C('Vertical',i))
                 elif a[1]==b[1]:constraints.append(C('Horizontal',i))
+                if typed and index in typed:
+                    length,angle=typed[index]
+                    constraints.append(C('Distance',i,float(length)))
+                    if angle is not None and a[0]!=b[0] and a[1]!=b[1]:
+                        constraints.append(C('Angle',i,math.atan2(b[1]-a[1],b[0]-a[0])))
             else:
                 if arc(a,b,p)[4]<0:a,b=b,a
                 i=s.addGeometry(Part.Arc(vec(a),vec(p),vec(b)),False)
@@ -75,7 +80,7 @@ def measure(s,i):
     elif isinstance(g,Part.Circle):kind,val='Diameter',g.Radius*2
     else:raise ValueError('Select line, arc or circle')
     for j,c in enumerate(s.Constraints):
-        if c.Name.startswith('Gap'):continue
+        if c.Name.startswith(('Gap','NormalGap')):continue
         if c.Type not in ('Distance','DistanceX','DistanceY','Radius','Diameter') or c.First!=i or not s.getDriving(j):continue
         if c.Type==kind or (kind=='Distance' and c.Type in ('DistanceX','DistanceY') and c.FirstPos in (1,2) and c.Second==i):
             return c.Type,abs(c.Value),j

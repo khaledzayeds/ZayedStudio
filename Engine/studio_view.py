@@ -218,6 +218,8 @@ class Canvas(QVTKRenderWindowInteractor):
         else:self.view('top')
         self.mode=mode;self.setCursor(Q.CrossCursor);self.setFocus();self.draw()
     def cancel(self):
+        if hasattr(self,'numeric'):self.numeric.reset()
+        self.awaiting=False
         for a in getattr(self,'bodyHidden',[]):a.VisibilityOn()
         self.bodyHidden=[]
         if self.mode=='BendLine' and hasattr(self,'bendBounds'):
@@ -231,6 +233,11 @@ class Canvas(QVTKRenderWindowInteractor):
     def mousePressEvent(self,e):
         self.setFocus();p=e.position()
         if self.mode and e.button()==Q.RightButton:self.cancel();return
+        if self.anchor and self.awaiting and e.button()==Q.LeftButton:
+            a,b,mode=self.anchor,self.point(p),self.mode
+            self.cancel()
+            if a!=b:self.drawn.emit(mode,a,b)
+            return
         self.start=self.last=p
         if self.mode and e.button()==Q.LeftButton:self.anchor=self.point(p)
     def mouseMoveEvent(self,e):
@@ -262,7 +269,12 @@ class Canvas(QVTKRenderWindowInteractor):
     def mouseReleaseEvent(self,e):
         if self.start is None:return
         if self.anchor:
-            a=self.anchor;b=self.point(e.position());mode=self.mode;self.cancel()
+            a=self.anchor;b=self.point(e.position());mode=self.mode
+            if a==b and mode in ('Rectangle','Circle'):
+                self.awaiting=True
+                self.numeric.show(e.position())
+                return
+            self.cancel()
             if a!=b:self.drawn.emit(mode,a,b)
         elif e.button()==Q.LeftButton and (e.position()-self.start).manhattanLength()<4:
             pick=vtkCellPicker();pick.SetTolerance(.002);pick.Pick(*self.xy(e.position()),0,self.r)
