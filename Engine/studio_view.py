@@ -47,19 +47,19 @@ class Canvas(QVTKRenderWindowInteractor):
         self.r=vtkRenderer()
         self.GetRenderWindow().AddRenderer(self.r)
         self.GetRenderWindow().SetMultiSamples(4)
-        self.r.SetBackground(.10,.14,.20);self.r.SetBackground2(.23,.29,.36);self.r.GradientBackgroundOn()
+        self.r.SetBackground(.072,.10,.14);self.r.SetBackground2(.155,.20,.245);self.r.GradientBackgroundOn()
         self.notes=Notes(self)
         self.cam=self.r.GetActiveCamera();self.cam.ParallelProjectionOn()
         self.items={};self.scene=[];self.preview=None;self.start=None;self.mode='';self.anchor=None;self.z=0;self.gridOn=True
         self.frame=None;self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.grid=strokes([[(i,-500,0),(i,500,0)] for i in range(-500,501,10)]+[[(-500,i,0),(500,i,0)] for i in range(-500,501,10)],(.5,.62,.73))
-        self.grid.GetProperty().SetOpacity(.19);self.grid.GetProperty().SetLineWidth(1)
+        self.grid.GetProperty().SetOpacity(.13);self.grid.GetProperty().SetLineWidth(1)
         self.axes=[strokes([[(-500,0,0),(500,0,0)]],(.78,.31,.32)),strokes([[(0,-500,0),(0,500,0)]],(.16,.65,.49))]
         self.bounds=(-80,160,-65,145,-20,40)
     def resizeEvent(self,event):
         super().resizeEvent(event)
         # VTK rescales world geometry, but the dimension actors use display pixels.
-        if hasattr(self,'notes') and self.notes.items:self.notes.render()
+        if hasattr(self,'cam'):self.notes.render()
     def draw(self):
         self.r.ResetCameraClippingRange()
         self.notes.render()
@@ -142,10 +142,11 @@ class Canvas(QVTKRenderWindowInteractor):
                 else:self.items[a]=o.Name
     def view(self,kind):
         if self.mode:self.cancel()
-        eye={'iso':(1,-1.4,1),'top':(0,0,1),'front':(0,-1,0),'right':(1,0,0)}.get(kind)
+        eye={'iso':(1,-1.4,1),'top':(0,0,1),'front':(0,-1,0),'right':(1,0,0),
+             'left':(-1,0,0),'back':(0,1,0),'bottom':(0,0,-1)}.get(kind)
         if eye:
             self.cam.SetFocalPoint(0,0,0);self.cam.SetPosition(*eye)
-            self.cam.SetViewUp(*( (0,1,0) if kind=='top' else (0,0,1) ))
+            self.cam.SetViewUp(*( (0,1,0) if kind in ('top','bottom') else (0,0,1) ))
         self.r.ResetCamera(self.bounds)
         self.cam.SetParallelScale(max(2,self.cam.GetParallelScale()*.94))
         self.draw()
@@ -236,6 +237,7 @@ class Canvas(QVTKRenderWindowInteractor):
         self.preview=None;self.anchor=None;self.mode='';self.start=None;self.unsetCursor();self.draw()
     def mousePressEvent(self,e):
         self.setFocus();p=e.position()
+        if not self.mode and e.button()==Q.LeftButton and self.notes.orient(p):return
         if self.mode and e.button()==Q.RightButton:self.cancel();return
         if self.anchor and self.awaiting and e.button()==Q.LeftButton:
             a,b,mode=self.anchor,self.point(p),self.mode

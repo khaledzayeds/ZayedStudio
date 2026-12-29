@@ -1,0 +1,218 @@
+"""Reusable command groups and line icons for the standalone desktop."""
+from functools import lru_cache
+from PySide6 import QtGui as G,QtCore as C,QtWidgets as W,QtSvg
+Q=C.Qt
+
+STYLE="""
+QWidget{background:#151c24;color:#d8e1e9;font:13px 'Segoe UI'}
+QFrame#bar, QFrame#panel, QScrollArea#panel, QFrame#ribbon{background:#1c242e;border:1px solid #33404e;border-radius:8px}
+QFrame#top{background:#191f28;border-bottom:1px solid #303d49}
+QLabel{background:transparent}
+QLabel#title{color:#aec0cd;font:600 12px 'Segoe UI';padding:4px 1px}
+QLabel#heading{color:#f0f5f8;font:600 13px 'Segoe UI';padding:6px 2px 10px;border-bottom:1px solid #33404e}
+QLabel#section{color:#98a9b8;font-size:11px}
+QFrame#group{background:transparent;border:0;border-right:1px solid #37424f}
+QPushButton{border:1px solid #364450;background:#242f3b;border-radius:5px;padding:6px 8px}
+QPushButton:hover,QToolButton:hover{background:#314653;border-color:#4f7780}
+QPushButton:pressed,QToolButton:pressed{background:#254d54}
+QPushButton:checked,QPushButton#action,QPushButton#tab:checked{background:#38c6b4;color:#092524;border-color:#59d6c5;font-weight:600}
+QPushButton#action:hover{background:#65dfcf}
+QPushButton#tab{background:transparent;border-color:transparent;border-radius:6px;color:#b9c7d2;padding:6px 10px}
+QPushButton#tab:hover,QPushButton#quick:hover{background:#334150;color:white}
+QPushButton#quick{background:transparent;border:none;padding:5px}
+QToolButton{background:transparent;border:1px solid transparent;color:#c5d4df;font-size:11px;padding:3px;border-radius:5px}
+QToolButton:checked{background:#254948;border:1px solid #42b9a9;color:#70efda}
+QToolButton:disabled,QPushButton:disabled{color:#657788}
+QTreeWidget,QDoubleSpinBox,QLineEdit,QComboBox,QPlainTextEdit,QSpinBox,QTableWidget{background:#141b23;border:1px solid #374652;padding:5px;border-radius:5px;selection-background-color:#275358}
+QDoubleSpinBox:focus,QLineEdit:focus,QComboBox:focus{border-color:#43c7b5}
+QTreeWidget{border:none;background:transparent;outline:0;padding:0}
+QTreeWidget::item{height:30px;padding:1px;border-radius:4px}
+QTreeWidget::item:selected{background:#30414b;color:#f1f7f9}
+QTreeWidget::item:hover{background:#283642}
+QScrollArea{border:none}
+QSplitter::handle{background:#141b23}
+QStatusBar{color:#aebfce;background:#1b232c;border-top:1px solid #34414e;font-size:11px}
+QStatusBar::item{border:none}
+QToolTip{background:#253444;color:#f0f6ff;padding:5px;border:1px solid #546678}
+QSlider::groove:horizontal{height:3px;background:#36434f}
+QSlider::sub-page:horizontal{background:#309c93}
+QSlider::handle:horizontal{background:#bed0da;width:11px;margin:-4px 0;border-radius:5px}
+QMenu{background:#1e2a36;padding:5px;border:1px solid #415365}
+QMenu::item{padding:6px 20px}
+QMenu::item:selected{background:#325362}
+"""
+PATHS={
+'New':'M5 2H14L20 8V22H5Z M14 2V8H20',
+'Open':'M2 19V5H10L13 8H21V10 M2 20L6 10H23L19 20Z',
+'Save':'M3 3H17L21 7V21H3Z M7 3V10H16V3 M7 21V14H17V21',
+'Save as':'M3 3H17L20 6V10 M7 3V9H15V3 M3 3V21H9 M11 21L12 17 20 9 23 12 15 20Z',
+'↶':'M9 4L3 10 9 16 M3 10H15A6 6 0 0 1 15 22H10',
+'↷':'M15 4L21 10 15 16 M21 10H9A6 6 0 0 0 9 22H14',
+'Search':'M16 16L22 22 M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10',
+'Line':'M5 19L19 5 M2 18H6V22H2Z M18 2H22V6H18Z',
+'Arc':'M3 19Q5 4 19 3 M2 18H5V21H2Z M18 2H21V5H18Z',
+'Spline':'M2 18C8 -16 14 42 22 5 M2 17H5V20H2Z M19 4H22V7H19Z',
+'Bezier':'M2 19C9 19 14 5 22 5 M2 5H22 M2 19H22 M2 3H5V6H2Z M19 18H22V21H19Z',
+'Rectangle':'M2 4H22V20H2Z M18 20H24 M21 17V23',
+'Circle':'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M10 12H14 M12 10V14',
+'Fillet':'M3 22V15A12 12 0 0 1 15 3H22',
+'Chamfer':'M3 22V12L12 3H22 M3 22H22V3',
+'Trim':'M9 9L22 20 M9 15L22 4 M9 7A3.5 3.5 0 1 1 2 7A3.5 3.5 0 1 1 9 7 M9 17A3.5 3.5 0 1 1 2 17A3.5 3.5 0 1 1 9 17',
+'Offset':'M3 3V14Q3 21 10 21H22 M7 3V13Q7 17 11 17H22 M11 3V10Q11 13 15 13H22',
+'Mirror':'M12 2V22 M3 20H9V5Z M21 20H15V5Z',
+'Linear':'M2 3H8V9H2Z M16 3H22V9H16Z M2 15H8V21H2Z M16 15H22V21H16Z M10 6H14 M5 11V13',
+'Circular':'M10 1H14V5H10Z M10 19H14V23H10Z M1 10H5V14H1Z M19 10H23V14H19Z M5 5L7 7 M17 17L19 19 M5 19L7 17 M17 7L19 5',
+'Extrude':'M3 8L12 3 21 8 12 13Z M3 8V17L12 22 21 17V8 M12 13V22 M12 1V8 M9 4L12 1 15 4',
+'Cut':'M2 7L12 2 22 7 12 12Z M2 7V16L12 22 22 16V7 M12 12V22 M8 7L12 5 16 7 12 9Z',
+'ISO':'M3 7L12 2 21 7 12 12Z M3 7V17L12 22 21 17V7 M12 12V22',
+'Top':'M3 3H21V21H3Z M3 7H21',
+'Front':'M4 6H20V21H4Z M2 3H22',
+'Right':'M3 3H20V20H3Z M16 3V20',
+'Fit':'M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15 M7 7H17V17H7Z',
+'Grid':'M8 2V22 M16 2V22 M2 8H22 M2 16H22',
+'Dims':'M3 5V19 M21 5V19 M3 12H21 M7 8L3 12 7 16 M17 8L21 12 17 16',
+'Panels':'M2 4H22V20H2Z M7 4V20 M17 4V20',
+'Finish':'M3 12L9 18 21 5',
+'Cancel':'M5 5L19 19 M5 19L19 5',
+'Angle':'M22 20H2L17 3 M10 20Q11 16 8 13',
+'Parallel':'M3 18L12 3 M12 21L21 6',
+'Tangent':'M2 20H22 M20 12A8 8 0 1 1 4 12A8 8 0 1 1 20 12',
+'Snap':'M9 3V14A3 3 0 0 0 15 14V3H20V14A8 8 0 0 1 4 14V3Z M4 8H9 M15 8H20',
+'Modify':'M4 20L9 15 20 4 M3 21L5 15 16 4 20 8 9 19Z',
+'Relations':'M9 6L12 3A6 6 0 0 1 21 12L17 16 M7 8L3 12A6 6 0 0 0 12 21L16 17 M8 16L16 8',
+'Artwork':'M12 1L15 8 23 12 15 16 12 23 9 16 1 12 9 8Z M9 12L12 9 15 12 12 15Z',
+'Loft':'M2 18Q12 10 22 18Q12 26 2 18L6 5Q12 0 18 5L22 18 M6 5Q12 10 18 5',
+'Sweep':'M2 5Q18 3 20 19 M3 10Q14 9 15 21 M2 5L3 10 M15 21Q20 23 20 19L15 21',
+'Revolve':'M12 1V23 M12 4H19V15H12 M6 12C-6 21 23 25 22 15 M5 8L6 13 1 13',
+'Shell':'M3 4L12 9 21 4V17L12 22 3 17Z M3 4L12 1 21 4 M12 9V22',
+'Draft':'M3 20L7 4H17L21 20Z M3 20V5 M21 20V5',
+'Wood':'M2 10L16 3 22 7 8 15Z M2 10V15L8 20 22 12V7 M8 15V20 M8 10L15 6',
+'Fold':'M2 5H8V15H22V21H2Z M13 4Q21 4 20 12 M17 9L20 12 23 9',
+'Unfold':'M2 16H22V21H2Z M4 13Q12 1 20 13 M16 13H20V9',
+'Cost':'M4 2H20V22H4Z M7 6H17 M8 11H10 M14 11H16 M8 16H10 M14 16H16',
+'Living':'M3 3V14 M7 9V21 M11 3V14 M15 9V21 M19 3V14',
+'Export':'M3 7H10V3L21 11 10 18V14H3 M3 18V22H21V18',
+'Move':'M12 2V22 M2 12H22 M9 5L12 2 15 5 M9 19L12 22 15 19 M5 9L2 12 5 15 M19 9L22 12 19 15'}
+@lru_cache(maxsize=160)
+def icon(key,color='#c5d8e3'):
+    name=key.split()[0]
+    name={'Smart':'Dims','Gap':'Dims','Dimensions':'Dims','Back':'↶','Body':'ISO','Sketch':'Modify','Hinge':'Living','Surface':'Loft','Polyline':'Line','DXF':'Export','STEP':'Export','STL':'Export','Blender':'Export','Add':'Fold','Plane':'Top','Planar':'Top'}.get(name,name)
+    path=PATHS.get(name,PATHS['ISO'])
+    pixel=G.QPixmap(64,64);pixel.fill(Q.transparent)
+    p=G.QPainter(pixel)
+    svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path transform="translate(1 1)" d="{path}" stroke="{color}" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>'
+    QtSvg.QSvgRenderer(svg.encode()).render(p)
+    p.end()
+    return G.QIcon(pixel)
+
+GROUPS=[
+ [('Features/عمليات','Extrude|Cut|Wood Base'),('Modify/تعديل','Fillet|Chamfer|Shell|Draft'),('Shape/تشكيل','Loft|Sweep|Revolve'),('Tools/أدوات','Move section|Smart Dimension')],
+ [('Sketch/رسم','Line|Arc|Spline|Bezier|Rectangle|Circle'),('Modify/تعديل','Modify|Trim|Mirror|Offset'),('Pattern/تكرار','Linear Pattern|Circular Pattern'),('Constrain/قيود','Smart Dimension|Relations|Snap|Gap|Angle|Parallel|Tangent'),('Artwork/زخارف','Artwork'),('Session/جلسة','Back|Cancel|Finish|Extrude')],
+ [('3D curves/منحنيات مجسمة','')],
+ [('Surfaces/أسطح','')],
+ [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF')],
+ [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF')],
+ [('Build/تجميع','New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
+ [('Bodies/أجسام','New body|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
+SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
+       'Rectangle':'Rect/مستطيل','Artwork':'Artwork/زخرفة','Move • Rotate':'Move/تحريك','Wood Base':'Board/لوح',
+       'Linear pattern':'Linear/خطي','Circular pattern':'Circular/دائري','New assembly':'New/جديد','Blender .blend':'Blender'}
+
+def tool(w,label,fn,small=False):
+    key=label.split('/')[0]
+    b=W.QToolButton()
+    b.setToolButtonStyle(Q.ToolButtonTextUnderIcon)
+    b.setIcon(icon(key,'#5cdec9' if key in ('Finish','Artwork','Extrude','Wood Bend') else '#bfd5e2'))
+    n=18 if small else 23
+    b.setIconSize(C.QSize(n,n))
+    b.setText(w.t(SHORT.get(key,label)))
+    b.setToolTip(w.t(label))
+    b.setAccessibleName(w.t(label))
+    b.setMinimumWidth(42 if small or w.tab==1 else 61)
+    b.setCursor(Q.PointingHandCursor)
+    b.clicked.connect(lambda checked=False:w.run(fn))
+    return b
+
+def arrange(w):
+    todo=dict(w.buttons)
+    def group(name,widgets):
+        if not widgets:return
+        box=W.QFrame();box.setObjectName('group')
+        col=W.QVBoxLayout(box);col.setContentsMargins(4,0,5,0);col.setSpacing(1)
+        line=W.QHBoxLayout();line.setSpacing(1)
+        for b in widgets:line.addWidget(b)
+        col.addLayout(line)
+        caption=W.QLabel(w.t(name));caption.setAlignment(Q.AlignCenter);caption.setObjectName('section')
+        col.addWidget(caption)
+        w.actions.addWidget(box)
+    if w.tab==1:group('Plane/مستوى',[w.planes])
+    for name,keys in GROUPS[w.tab]:
+        group(name,[todo.pop(k) for k in (keys.split('|') if keys else list(todo)) if k in todo])
+    group('Tools/أدوات',list(todo.values()))
+    w.actions.addStretch()
+    w.actions.parentWidget().setMinimumWidth(w.actions.sizeHint().width())
+    w.strip.horizontalScrollBar().setValue(0)
+
+def shell(w,example):
+    w.treeTitle.setText(w.t('FEATURE TREE/شجرة التصميم'))
+    w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
+    logo=W.QLabel('Z')
+    logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
+    logo.setToolTip('Zayed Studio  ·  0.24')
+    w.head.addWidget(logo)
+    for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
+        b=w.button(w.head,label,fn,'quick')
+        b.setToolTip({'↶':w.t('Undo/تراجع'),'↷':w.t('Redo/إعادة')}.get(label,w.t(label)))
+        b.setAccessibleName(b.toolTip());b.setText('')
+        b.setIcon(icon(label.split('/')[0]));b.setIconSize(C.QSize(19,19))
+    w.fileTitle=W.QLabel()
+    w.fileTitle.setMaximumWidth(162)
+    w.fileTitle.setMinimumWidth(70)
+    w.head.addWidget(w.fileTitle,1)
+    if w.d:w.caption()
+    w.choices=[]
+    for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Export/تصدير','Assembly/تجميع','Bodies/أجسام']):
+        b=w.button(w.tabs,label,lambda i=i:w.ribbon(i),'tab')
+        b.setCheckable(True);w.choices.append(b)
+    w.tabs.addStretch()
+    b=w.button(w.tabs,'Examples/أمثلة',example,'quick')
+    b.setToolTip('Loft')
+    w.button(w.tabs,'AR  ·  EN/EN  ·  AR',w.language)
+    for label,k in [('ISO','iso'),('Top/علوي','top'),('Front/أمامي','front'),('Right/جانبي','right'),('Fit/احتواء','fit')]:
+        w.views.addWidget(tool(w,label,lambda k=k:w.v.view(k),True))
+    for label,fn in [('Grid/شبكة',w.v.gridToggle),('Dims/أبعاد',w.dimToggle),('Panels/لوحات',w.panels)]:
+        w.views.addWidget(tool(w,label,fn,True))
+
+def filter_tree(w):
+    query=w.search.text().strip().casefold()
+    def visit(node):
+        children=[visit(node.child(i)) for i in range(node.childCount())]
+        show=query in node.text(0).casefold() or any(children)
+        node.setHidden(not show)
+        if query and any(children):node.setExpanded(True)
+        return show
+    for i in range(w.tree.topLevelItemCount()):visit(w.tree.topLevelItem(i))
+
+def dimension_card(w,form,label,value,angle=False,unitless=False):
+    box=W.QFrame();box.setObjectName('bar')
+    layout=W.QVBoxLayout(box)
+    layout.setSpacing(4);layout.setContentsMargins(8,7,8,7)
+    layout.addWidget(W.QLabel(w.t(label)))
+    row=W.QHBoxLayout()
+    spin=w.spin(value,angle=angle);spin.setSuffix('°' if angle else '' if unitless else ' mm')
+    spin.setFixedWidth(119)
+    spin.setAlignment(Q.AlignCenter)
+    row.setSpacing(6)
+    slider=W.QSlider(Q.Horizontal)
+    slider.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Fixed)
+    slider.setMinimumWidth(30)
+    limit=max(10.,abs(value)*2)
+    slider.setRange(-1000 if value<=0 else 0,1000)
+    slider.setValue(round(value/limit*1000))
+    def sync(n):
+        with C.QSignalBlocker(slider):slider.setValue(round(n/limit*1000))
+    spin.valueChanged.connect(sync)
+    slider.valueChanged.connect(lambda n:spin.setValue(n*limit/1000))
+    row.addWidget(slider,1);row.addWidget(spin)
+    layout.addLayout(row);form.addWidget(box)
+    return spin

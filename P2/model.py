@@ -153,10 +153,13 @@ def resize(o,idx,value,angle=False):
         check(b)
         import zayed_forms
         zayed_forms.check(d)
-        if b:
-            seq=features(b)
-            for a,f in zip(seq,seq[1:]):
-                if f.TypeId==CUT and f.Shape.Volume>=a.Shape.Volume-1e-7:
-                    raise ValueError('Cut missed • القطع خارج الجسم')
+        check_cuts(b)
+
+def check_cuts(b):
+    if b:
+        seq=features(b)
+        for a,f in zip(seq,seq[1:]):
+            if f.TypeId==CUT and f.Shape.Volume>=a.Shape.Volume-1e-7:
+                raise ValueError('Cut missed • القطع خارج الجسم')
 def topface(o):
     return (o,'Face'+str(max(range(1,len(o.Shape.Faces)+1),key=lambda i:o.Shape.Faces[i-1].CenterOfMass.z)))

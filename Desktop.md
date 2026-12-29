@@ -1,5 +1,9 @@
 # Zayed Studio · Desktop 0.24
 
+English is the startup language. Use **AR · EN** to switch languages and mirror the panels. Search the **Feature Tree**, select a feature and edit its **Parameters**. Apply a group of sketch dimensions in one undo step. The lower view bar controls orientation, grid, dimensions and panel visibility. Click a visible cube face for a straight-on view outside drawing mode.
+
+الواجهة بتفتح بالإنجليزي. زر **AR · EN** بيبدّل اللغة واتجاه اللوحات. ابحث عن العملية في الشجرة، اختارها وعدّل المقاسات من الخصائص واضغط **Apply**. زر **Panels** بيخفي اللوحتين ويرجّعهم. للاستيراد اختار وش مستوٍ ثم **Sketch → Artwork** أو **Fabrication → Artwork**.
+
 ## استيراد الزخارف من CorelDRAW
 
 1. في كوريل حوّل الكتابة والأشكال اللي فيها تأثيرات لمنحنيات. صدّر SVG بحدود واضحة وviewBox أو DXF ثنائي الأبعاد بمقاس 1:1 بالمليمتر. فكّ الرموز والقصاصات والأقنعة قبل التصدير. لو وحدة DXF مش محددة بنفترض المليمتر. الاستيراد بياخد المسارات، مش عرض الفرشة ولا ألوان التعبئة كمناطق حفر.

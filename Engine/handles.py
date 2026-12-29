@@ -22,6 +22,9 @@ class Handles(C.QObject):
         q=p-direction*(p.z/direction.z)
         return q.x,q.y
     def press(self,pos,ctrl=False):
+        if self.notes.orient(pos):
+            self.suppress=True
+            return True
         key=self.notes.label_at(pos)
         pt=None if key is not None else self.notes.handle_at(pos)
         self.v.setFocus()

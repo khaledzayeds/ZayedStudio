@@ -26,27 +26,8 @@ from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
-style="""
-QWidget{background:#182433;color:#e3ebf4;font:13px 'Segoe UI'}
-QLabel#logo{color:#63e3d1;font-size:16px;font-weight:700;padding:4px 12px}
-QLabel#title{color:#89acc9;font-size:12px;font-weight:600;padding:5px}
-QFrame#bar{background:#182433;border-bottom:1px solid #314258}
-QPushButton{border:1px solid transparent;background:#26384b;border-radius:4px;padding:6px 10px}
-QPushButton:hover{background:#365671;border-color:#587b94}
-QPushButton:checked,QPushButton#action{background:#4ed3be;color:#0c2630;font-weight:600}
-QPushButton#action:hover{background:#8ff1dd}
-QPushButton#tab{background:transparent;border-radius:0;color:#aec4d8;padding:6px 14px}
-QPushButton#tab:checked{background:#233b50;color:#70f4d9;border-bottom:2px solid #4ed3be}
-QPushButton#tab:hover{background:#2b4358}
-QTreeWidget,QDoubleSpinBox,QLineEdit,QComboBox,QPlainTextEdit,QSpinBox{background:#101b29;border:1px solid #344960;padding:4px;border-radius:4px;selection-background-color:#216c89}
-QTreeWidget::item{height:28px;padding:1px}
-QTreeWidget::item:selected{background:#214e66;color:white}
-QTreeWidget::item:hover{background:#283d52}
-QScrollArea{border:none}
-QSplitter::handle{background:#304055}
-QStatusBar{color:#b0cde1}
-QToolTip{background:white;color:#172533}
-"""
+import workspace_ui as UI
+style=UI.STYLE
 def row(parent):
     w=W.QFrame();w.setObjectName('bar')
     lay=W.QHBoxLayout(w);lay.setContentsMargins(6,4,6,4);lay.setSpacing(4)
@@ -76,7 +57,7 @@ class Studio(W.QMainWindow,ExportActions):
     def __init__(self,test=False):
         super().__init__()
         self.face=None;self.pending=None;self.support=None
-        self.win=self;self.testing=test;self.ar=True;self.d=None;self.dirty=False;self.current='';self.tab=0
+        self.win=self;self.testing=test;self.ar=False;self.d=None;self.dirty=False;self.current='';self.tab=0
         self.editName=self.plane=''
         self.jobs=[];self.setWindowTitle('Zayed Studio')
         logo=G.QPixmap(64,64);logo.fill(G.QColor('#102a39'))
@@ -85,14 +66,30 @@ class Studio(W.QMainWindow,ExportActions):
         self.setStyleSheet(style)
         center=W.QWidget();self.setCentralWidget(center)
         lay=W.QVBoxLayout(center);lay.setContentsMargins(0,0,0,0);lay.setSpacing(0)
-        self.head=row(lay);self.tabs=row(lay);self.actions=row(lay)
-        self.sketchActions=row(lay)
+        top=row(lay);top.parentWidget().setObjectName('top')
+        self.head=W.QHBoxLayout();self.tabs=W.QHBoxLayout()
+        top.addLayout(self.head);top.addStretch();top.addLayout(self.tabs);top.setSpacing(3)
+        self.head.setSpacing(2);self.tabs.setSpacing(2)
+        self.strip=W.QScrollArea();self.strip.setWidgetResizable(True)
+        self.strip.setFixedHeight(85)
+        self.strip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
+        self.strip.horizontalScrollBar().setFixedHeight(7)
+        commands=W.QFrame();commands.setObjectName('ribbon')
+        self.strip.setWidget(commands);lay.addWidget(self.strip)
+        self.actions=W.QHBoxLayout(commands);self.actions.setContentsMargins(4,3,4,3);self.actions.setSpacing(1)
         self.split=W.QSplitter()
         lay.addWidget(self.split,1)
         self.tools=W.QWidget();self.split.addWidget(self.tools)
         self.tools.setMinimumWidth(198);self.tools.setMaximumWidth(320)
         side=W.QVBoxLayout(self.tools);side.setContentsMargins(9,9,9,9)
         self.treeTitle=title('');side.addWidget(self.treeTitle)
+        self.tools.setObjectName('panel')
+        self.tools.setAttribute(Q.WA_StyledBackground,True)
+        self.treeTitle.setObjectName('heading')
+        self.search=W.QLineEdit();self.search.setClearButtonEnabled(True)
+        self.search.addAction(UI.icon('Search'),W.QLineEdit.LeadingPosition)
+        self.search.textChanged.connect(lambda:UI.filter_tree(self))
+        side.addWidget(self.search)
         self.tree=W.QTreeWidget();self.tree.setHeaderHidden(True);self.tree.setIndentation(12)
         self.tree.itemClicked.connect(lambda i,k:self.run(lambda:self.pick(i.data(0,Q.UserRole))))
         self.tree.itemDoubleClicked.connect(lambda n,k:self.run(self.editSketch))
@@ -105,8 +102,9 @@ class Studio(W.QMainWindow,ExportActions):
         self.meta=title('');side.addWidget(self.meta)
         pane=W.QWidget();self.split.addWidget(pane)
         mid=W.QVBoxLayout(pane);mid.setContentsMargins(0,0,0,0);mid.setSpacing(0)
-        self.views=row(mid)
         self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);mid.addWidget(self.v,1)
+        nav=W.QHBoxLayout();nav.setContentsMargins(0,0,0,4)
+        nav.addStretch();self.views=row(nav);nav.addStretch();mid.addLayout(nav)
         self.v.profileSnap=lambda:self.pencil.snap
         self.v.numeric=Input(self)
         self.element=0
@@ -114,10 +112,12 @@ class Studio(W.QMainWindow,ExportActions):
         self.v.drawn.connect(lambda mode,a,b:self.run(lambda:self.profile(mode,a,b)))
         self.v.cursorInfo.connect(lambda s:self.statusBar().showMessage(s,1500))
         self.inspector=W.QScrollArea();self.inspector.setWidgetResizable(True)
-        self.inspector.setMinimumWidth(212);self.inspector.setMaximumWidth(335)
+        self.inspector.setObjectName("panel")
+        self.inspector.setMinimumWidth(216);self.inspector.setMaximumWidth(335)
         props=W.QWidget();self.inspector.setWidget(props);self.fields=W.QVBoxLayout(props)
         self.split.addWidget(self.inspector)
-        self.split.setSizes([215,910,235]);self.split.setCollapsible(1,False)
+        self.split.setHandleWidth(5)
+        self.split.setSizes([225,910,240]);self.split.setCollapsible(1,False)
         self.shell()
         for k,fn in [('Ctrl+N',self.new),('Ctrl+O',self.open),('Ctrl+S',self.save),('Ctrl+Z',lambda:self.history(False)),('Ctrl+Y',lambda:self.history(True)),('F',lambda:self.v.view('fit')),('1',lambda:self.v.view('front')),('7',lambda:self.v.view('top')),('3',lambda:self.v.view('right'))]:
             G.QShortcut(G.QKeySequence(k),self).activated.connect(lambda fn=fn:self.run(fn))
@@ -137,29 +137,14 @@ class Studio(W.QMainWindow,ExportActions):
         w=W.QDoubleSpinBox();w.setLocale(C.QLocale.c());w.setRange(low,1e6);w.setDecimals(4);w.setValue(val)
         w.setSuffix('°' if angle else '');w.setLayoutDirection(Q.LeftToRight);return w
     def shell(self):
-        for l in (self.head,self.tabs,self.views,self.actions,self.sketchActions):
-            clear(l);l.parentWidget().setLayoutDirection(Q.RightToLeft if self.ar else Q.LeftToRight)
-        self.tools.setLayoutDirection(Q.RightToLeft if self.ar else Q.LeftToRight)
-        self.inspector.setLayoutDirection(self.tools.layoutDirection())
-        self.split.setLayoutDirection(self.tools.layoutDirection())
-        self.treeTitle.setText(self.t('PROJECT   /شجرة التصميم'))
-        logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
-        for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
-        self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.24/نسخة تجريبية   0.24')))
-        self.button(self.head,'العربية/English',self.language)
-        self.choices=[]
-        for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
-            b=self.button(self.tabs,label,lambda i=i:self.ribbon(i),'tab')
-            b.setCheckable(True);self.choices.append(b)
-        self.tabs.addStretch()
-        self.button(self.tabs,'Loft example/مثال Loft',lambda:self.load(ROOT/'Loft.FCStd',True))
-        for label,k in [('ISO','iso'),('Top/علوي','top'),('Front/أمامي','front'),('Right/جانبي','right'),('Fit  F/احتواء  F','fit')]:
-            self.button(self.views,label,lambda k=k:self.v.view(k))
-        self.views.addStretch()
-        self.button(self.views,'Dims/أبعاد',self.dimToggle)
-        self.button(self.views,'Grid/شبكة',self.v.gridToggle)
-        self.button(self.views,'Panels/اللوحات',self.panels)
+        direction=Q.RightToLeft if self.ar else Q.LeftToRight
+        for l in (self.head,self.tabs,self.views,self.actions):
+            clear(l);l.parentWidget().setLayoutDirection(direction)
+        self.tools.setLayoutDirection(direction)
+        self.inspector.setLayoutDirection(direction)
+        self.split.setLayoutDirection(direction)
+        self.strip.setLayoutDirection(direction)
+        UI.shell(self,lambda:self.load(ROOT/'Loft.FCStd',True))
         self.ribbon(self.tab)
         self.statusBar().showMessage(self.t('Drag to orbit   •   Right drag to pan   •   Wheel to zoom   •   F to fit   •   mm/اسحب للدوران   •   اسحب باليمين للتحريك   •   العجلة للتقريب   •   F للاحتواء   •   مم'))
     def dimToggle(self):
@@ -169,14 +154,14 @@ class Studio(W.QMainWindow,ExportActions):
         on=self.tools.isHidden()
         self.tools.setVisible(on);self.inspector.setVisible(on)
     def language(self):
-        self.ar=not self.ar;self.shell();self.meta.setText('mm    •    '+str(len(self.v.scene))+self.t(' meshes/ شبكات'));self.populate()
+        self.ar=not self.ar;self.shell();self.updateMeta();self.populate()
+    def updateMeta(self):
+        self.meta.setText('mm    •    '+self.t('Meshes/شبكات')+'  '+str(len(self.v.scene)))
     def ribbon(self,i):
         self.tab=i
         for j,b in enumerate(self.choices):b.setChecked(j==i)
-        clear(self.actions);clear(self.sketchActions);self.buttons={}
-        self.sketchActions.parentWidget().setVisible(i==1)
-        bar=self.actions
-        def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=self.button(bar,label,fn,'action' if hot else '')
+        clear(self.actions);self.buttons={}
+        def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=UI.tool(self,label,fn)
         if i==0:
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
             add('Wood Base/لوح خشب',self.board)
@@ -190,7 +175,6 @@ class Studio(W.QMainWindow,ExportActions):
             self.planes.activated.connect(self.setPlane)
             self.planes.setEnabled(not self.editing())
             self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
-            self.actions.addWidget(self.planes)
             add('Relations/قيود',self.sketchMenu)
             add('Modify/تعديل',self.modifyMenu)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
@@ -206,7 +190,6 @@ class Studio(W.QMainWindow,ExportActions):
             add('Back/تراجع',self.pencil.back)
             add('Finish/إنهاء',self.finishSketch,bool(self.editName))
             if self.editing():add('Extrude/بثق',lambda:self.solid(False))
-            bar=self.sketchActions
             add('Linear Pattern/تكرار خطي',lambda:SP.editor(self,'Linear'),True)
             add('Circular Pattern/تكرار دائري',lambda:SP.editor(self,'Circular'),True)
             add('Artwork/زخرفة SVG · DXF',lambda:ARTUI.editor(self))
@@ -214,9 +197,7 @@ class Studio(W.QMainWindow,ExportActions):
                 add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
                 add(k,lambda k=k:self.pencil.duplicate(k.split('/')[0]))
-            for b in self.buttons.values():b.setStyleSheet('padding:6px 6px')
             add('Cancel/إلغاء',lambda:self.pencil.stop() if self.pencil.active else self.v.cancel())
-            self.sketchActions.addStretch()
         for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
@@ -248,7 +229,7 @@ class Studio(W.QMainWindow,ExportActions):
         if i==5:
             add('Blender .blend/ملف Blender',self.blend,True)
             for ext in ('STEP','STL'):add(ext,lambda ext=ext:self.export(ext))
-        self.actions.addStretch()
+        UI.arrange(self)
     def confirm(self):
         if not self.dirty:return True
         b=W.QMessageBox
@@ -304,7 +285,10 @@ class Studio(W.QMainWindow,ExportActions):
         else:self.d.saveAs(path)
         self.example=False;self.dirty=False;self.caption();return True
     def caption(self):
-        self.setWindowTitle('Zayed Studio   •   '+self.d.Label+(' *' if self.dirty else ''))
+        name=(Path(self.d.FileName).name if self.d.FileName else self.d.Label)+(' *' if self.dirty else '')
+        self.setWindowTitle('Zayed Studio   •   '+name)
+        self.fileTitle.setText(self.fileTitle.fontMetrics().elidedText(name,Q.ElideMiddle,145))
+        self.fileTitle.setToolTip(name)
     def history(self,redo):
         if redo:self.d.redo()
         else:self.d.undo()
@@ -327,9 +311,12 @@ class Studio(W.QMainWindow,ExportActions):
                 state=E.state(o)
                 n.setText(0,{'fixed':'✓  ','free':'○  ','error':'!  '}[state]+o.Label)
                 n.setForeground(0,G.QBrush(G.QColor(E.COLORS[state])))
+            key='Sketch' if o.TypeId==M.SK else 'Extrude' if o.TypeId==M.PAD else 'Cut' if o.TypeId==M.CUT else o.Name.rstrip('0123456789')
+            n.setIcon(0,UI.icon(key))
             n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
+        UI.filter_tree(self)
         if not self.item() and objects:self.current=objects[-1].Name
-        self.meta.setText('mm    •    '+str(len(self.v.scene))+self.t(' meshes/ شبكات'))
+        self.updateMeta()
         self.pick(self.current);self.caption()
     def chooseFace(self,name,point):
         if getattr(self,'edgeEditor',None):return self.edgeEditor.pick(name,point)
@@ -369,7 +356,8 @@ class Studio(W.QMainWindow,ExportActions):
     def populate(self):
         f=self.fields;clear(f)
         o=self.item()
-        f.addWidget(title(self.t('PROPERTIES    •    mm/الخصائص    •    مم')))
+        heading=title(self.t('PARAMETERS/الخصائص'));heading.setObjectName('heading')
+        f.addWidget(heading)
         self.inputs={}
         if not o:
             self.button(f,'Start sketch/ابدأ اسكتش',lambda:self.ribbon(1),'action')
@@ -381,9 +369,8 @@ class Studio(W.QMainWindow,ExportActions):
             if wood.base(o):self.button(f,'Wood Bend/ثنية خشب',lambda:BU.start(self),'action')
             self.button(f,'Hole profile/ارسم دائرة للقطع',lambda:self.onFace(True,'Circle'),'action')
             self.button(f,'Boss profile/ارسم مستطيل للبثق',lambda:self.onFace(False,'Rectangle'))
-        def field(k,label,val):
-            f.addWidget(title(self.t(label)))
-            w=self.spin(val);self.inputs[k]=w;f.addWidget(w)
+        def field(k,label,val,angle=False):
+            self.inputs[k]=UI.dimension_card(self,f,label,val,angle or k=='BendAngle',k=='KFactor')
         if o.TypeId==M.BODY:
             f.addWidget(title(self.t('Active body/الجسم النشط')))
             self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
@@ -445,7 +432,7 @@ class Studio(W.QMainWindow,ExportActions):
                 if rel:f.addWidget(title('  ·  '.join(self.t(k)+' × '+str(rel.count(k.split('/')[0])) for k in ['Coincident/تطابق','Horizontal/أفقي','Vertical/رأسي'] if k.split('/')[0] in rel)))
             for i,n,v,ang in (M.dimensions(o) if o.TypeId!=M.SK else ()):
                 field(i,{'Width':'Width/عرض','Height':'Height/ارتفاع','CenterX':'Center X/مركز X','CenterY':'Center Y/مركز Y','Diameter':'Diameter/قطر','Length':'Length/طول','Depth':'Depth/عمق'}.get(n,n),v)
-                self.button(f,'Apply/تطبيق',lambda i=i,ang=ang:self.resizeDim(o,i,ang))
+                self.button(f,'Apply/تطبيق',lambda i=i,ang=ang:self.resizeDim(o,i,ang),'action')
             if o.TypeId==M.SK:
                 self.button(f,'Extrude/بثق',lambda:self.solid(False),'action')
                 self.button(f,'Cut/قطع',lambda:self.solid(True))
@@ -563,8 +550,23 @@ class Studio(W.QMainWindow,ExportActions):
         for idx,name,value,angle in M.dimensions(s):
             edge=s.Constraints[idx].First if idx>=0 else -2-idx
             if edge not in indices:continue
-            field(idx,labels.get(name.rstrip('0123456789'),name),value)
-            self.button(f,'Apply/تطبيق',lambda j=idx,a=angle:self.resizeDim(s,j,a))
+            field(idx,labels.get(name.rstrip('0123456789'),name),value,angle)
+        if self.inputs:self.button(f,'Apply/تطبيق',lambda:self.applySketch(s),'action')
+    def applySketch(self,s):
+        with M.transaction(s.Document,'Change sketch dimensions',s):
+            for idx,_,v,angle in list(M.dimensions(s)):
+                if idx not in self.inputs:continue
+                value=self.inputs[idx].value()
+                if abs(value-v)<.000051:continue
+                if idx<0:
+                    if value<=0:raise ValueError(self.t('Positive length required/المقاس لازم يكون أكبر من صفر'))
+                    i=-idx-2
+                    kind='Diameter' if isinstance(s.Geometry[i],Part.Circle) else 'Distance'
+                    s.addConstraint(Sketcher.Constraint(kind,i,value))
+                else:s.setDatum(idx,math.radians(value) if angle else value)
+            X.check(s)
+            M.check_cuts(M.owner(s))
+        self.changed(s)
     def editing(self):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):

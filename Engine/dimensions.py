@@ -136,8 +136,51 @@ class Notes:
             x,y=self.project(pt)
             self.poly([[(x-8,y-8),(x+8,y+8)],[(x-8,y+8),(x+8,y-8)]],(1,.14,.18),4)
 
+    def orient(self,pos):
+        x,y=self.v.xy(pos)
+        for name,polygon in getattr(self,'cube',[]):
+            turns=[(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]) for a,b in zip(polygon,polygon[1:])]
+            if min(turns)>=0 or max(turns)<=0:
+                self.v.view(name)
+                return True
+        return False
+
+    def orientation(self):
+        self.cube=[]
+        w,h=self.v.GetRenderWindow().GetSize()
+        if self.v.mode or min(w,h)<210:return
+        mat=self.v.cam.GetViewTransformMatrix()
+        def project(pt):
+            u,v=[sum(mat.GetElement(i,j)*pt[j] for j in range(3)) for i in range(2)]
+            return (w-62+23*u,h-60+23*v)
+        for axis,pair in enumerate([('left','right'),('front','back'),('bottom','top')]):
+            direction=mat.GetElement(2,axis)
+            if abs(direction)<.01:continue
+            name=pair[int(direction>0)]
+            poly=[]
+            for a,b in [(-1,-1),(1,-1),(1,1),(-1,1),(-1,-1)]:
+                pt=[a,b];pt.insert(axis,1 if direction>0 else -1)
+                poly.append(project(pt))
+            self.cube.append((name,poly))
+            pts=vtkPoints();cells=vtkCellArray();cells.InsertNextCell(4)
+            for x,y in poly[:4]:cells.InsertCellPoint(pts.InsertNextPoint(x,y,0))
+            pd=vtkPolyData();pd.SetPoints(pts);pd.SetPolys(cells)
+            mapper=vtkPolyDataMapper2D();mapper.SetInputData(pd)
+            face=vtkActor2D();face.SetMapper(mapper);face.PickableOff()
+            face.GetProperty().SetColor(*[(.23,.31,.38),(.17,.24,.31),(.31,.41,.49)][axis])
+            self.actors.append(face);self.v.r.AddViewProp(face)
+            self.poly([poly],(.57,.71,.78),1.2)
+            if abs(direction)<.30:continue
+            text=vtkTextActor();text.SetInput(name.upper())
+            style=text.GetTextProperty();style.SetFontSize(8 if abs(direction)<.8 else 10)
+            style.SetJustificationToCentered();style.SetVerticalJustificationToCentered()
+            style.SetColor(.9,.96,1)
+            text.SetDisplayPosition(*[round((a+b)/2) for a,b in zip(poly[0],poly[2])])
+            text.PickableOff();self.actors.append(text);self.v.r.AddViewProp(text)
+
     def render(self):
         self.remove()
+        self.orientation()
         self.anchors={};self.handles=[];self.badges=[]
         if not self.items or self.v.solidPreview:return
         if not self.v.mode or self.v.mode in ('Rectangle','Circle','Line','Arc')+SS.CURVES:
