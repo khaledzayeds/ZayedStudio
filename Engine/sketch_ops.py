@@ -12,6 +12,52 @@ def check(s):
         raise ValueError('Conflicting constraints • قيود متعارضة')
     M.check(M.owner(s));O.validate(d);F.check(d)
 
+def link_holes(s,selected=None):
+    """Replace origin dimensions with native point-to-edge distances in one undo."""
+    lines=[i for i,g in enumerate(s.Geometry) if not s.getConstruction(i) and isinstance(g,Part.LineSegment)]
+    invalid='Use one axis-aligned rectangle and internal circles • استخدم مستطيل واحد موازي للمحاور ودوائر داخله'
+    if len(lines)!=4:raise ValueError(invalid)
+    edges={}
+    for index,side in enumerate(('Bottom','Right','Top','Left')):
+        i=lines[index]
+        g=s.Geometry[i]
+        delta=g.EndPoint-g.StartPoint
+        off_axis=delta.x if index%2 else delta.y
+        if (abs(off_axis)>1e-7 or (g.EndPoint-s.Geometry[lines[(index+1)%4]].StartPoint).Length>1e-7):
+            raise ValueError(invalid)
+        edges[side]=(i,g.StartPoint)
+    left,right=edges['Left'][1].x,edges['Right'][1].x
+    bottom,top=edges['Bottom'][1].y,edges['Top'][1].y
+    if left>=right or bottom>=top:raise ValueError(invalid)
+    edits=[]
+    names={c.Name for c in s.Constraints}
+    for i,g in enumerate(s.Geometry):
+        if (selected is not None and selected!=i) or s.getConstruction(i) or not isinstance(g,Part.Circle):continue
+        x,y=g.Center.x,g.Center.y
+        for axis,options in [('X',[(x-left,'Left'),(right-x,'Right')]),('Y',[(y-bottom,'Bottom'),(top-y,'Top')])]:
+            distance,side=min(options)
+            if distance<=g.Radius:raise ValueError(invalid)
+            if any(c.First==i and c.Name.startswith(('EdgeLeft','EdgeRight') if axis=='X' else ('EdgeBottom','EdgeTop')) for c in s.Constraints):continue
+            k=next((j for j,c in enumerate(s.Constraints) if c.First==i and c.FirstPos==3 and c.Type=='Distance'+axis
+                    and c.Name.rstrip('0123456789')=='Center'+axis and s.getDriving(j)),None)
+            if k is None or s.ExpressionEngine:
+                raise ValueError('Use circles with editable center coordinates • لازم إحداثيات المركز تكون قابلة للتعديل واسكتش بدون معادلات')
+            name='Edge'+side
+            n=2
+            while name in names:name='Edge'+side+str(n);n+=1
+            names.add(name)
+            edits.append((k,i,edges[side][0],distance,name,g.Center))
+    if not edits:raise ValueError('No unlinked holes • مفيش فتحات جديدة للربط')
+    with M.transaction(s.Document,'Link holes to edges'):
+        for k,*_ in sorted(edits,reverse=True):s.delConstraint(k)
+        for _,i,line,distance,name,_ in edits:
+            j=s.addConstraint(C('Distance',i,3,line,float(distance)))
+            s.renameConstraint(j,name)
+        check(s)
+        if any((s.getPoint(i,3)-p).Length>1e-5 for _,i,_,_,_,p in edits):
+            raise ValueError('Hole moved • تعذّر الحفاظ على مكان الفتحة')
+    return len({e[1] for e in edits})
+
 def modify(s,op,i):
     with M.transaction(s.Document,op):
         if op=='Construction':s.toggleConstruction(i)

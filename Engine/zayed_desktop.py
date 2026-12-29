@@ -137,7 +137,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.20/نسخة تجريبية   0.20')))
+        self.head.addWidget(title(self.t('PREVIEW   0.21/نسخة تجريبية   0.21')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -511,6 +511,8 @@ class Studio(W.QMainWindow):
         geom=s.Geometry[i]
         kind='Circle/دائرة' if isinstance(geom,Part.Circle) else 'Arc/قوس' if isinstance(geom,Part.ArcOfCircle) else 'Line/خط'
         labels={'Width':'Width/عرض','Height':'Height/ارتفاع','CenterX':'Center X/مركز X','CenterY':'Center Y/مركز Y','Diameter':'Diameter/قطر','Radius':'Radius/نصف القطر','X':'X','Y':'Y'}
+        labels.update(EdgeLeft='From left/من اليسار',EdgeRight='From right/من اليمين',
+                      EdgeBottom='From bottom/من أسفل',EdgeTop='From top/من أعلى')
         indices={i}
         for c in s.Constraints:
             if c.Name.rstrip('0123456789')=='Width' and c.First<=i<c.First+4 and all(
@@ -519,6 +521,8 @@ class Studio(W.QMainWindow):
                 kind='Rectangle/مستطيل'
                 break
         f.addWidget(title(self.t(kind)))
+        if isinstance(geom,Part.Circle) and any(c.First==i and c.Name.startswith('Center') for c in s.Constraints):
+            self.button(f,'Link to nearest edges/ربط بأقرب حافتين',lambda:self.linkHoles(i),'LinkHole')
         for idx,name,value,angle in M.dimensions(s):
             edge=s.Constraints[idx].First if idx>=0 else -2-idx
             if edge not in indices:continue
@@ -579,11 +583,18 @@ class Studio(W.QMainWindow):
         obj=self.d.getObject(self.face[0])
         s=X.convert(obj,self.face[1])
         self.changed(s);self.editSketch()
+    def linkHoles(self,index=None):
+        s=self.item()
+        if not s or s.TypeId!=M.SK:raise ValueError(self.t('Select the sketch/اختار الاسكتش'))
+        count=X.link_holes(s,index)
+        self.changed(s)
+        self.statusBar().showMessage(self.t('Holes linked to edges/فتحات مرتبطة بالحواف')+'  '+str(count),5000)
     def modifyMenu(self):
         menu=W.QMenu(self)
         for label in ['Fillet/تدوير ركن','Chamfer/شطف ركن','Extend/تمديد','Separation/مسافة عمودية']:
             menu.addAction(self.t(label),lambda checked=False,k=label:self.run(lambda:self.pencil.smart(k.split('/')[0])))
         menu.addAction(self.t('Convert entities/تحويل حواف الوجه'),lambda:self.run(self.convertFace))
+        menu.addAction(self.t('Link all holes to edges/ربط كل الفتحات بالحواف'),lambda:self.run(self.linkHoles))
         menu.exec(G.QCursor.pos())
         menu.deleteLater()
     def sketchMenu(self):

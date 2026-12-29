@@ -45,10 +45,11 @@ class Notes:
                 self.items.append((i,'radial',world(g.Center),world(p),('R' if arc else 'Ø')+fmt(val),idx))
         for j,c in enumerate(s.Constraints):
             symbols={'Horizontal':'H','Vertical':'V','Coincident':'C','Equal':'=','Tangent':'T','Parallel':'//','Perpendicular':'L','Block':'F','Symmetric':'S'}
-            if c.Type=='Distance' and c.Name.startswith('NormalGap'):
+            if c.Type=='Distance' and c.Name.startswith(('NormalGap','EdgeLeft','EdgeRight','EdgeBottom','EdgeTop')):
                 import sketch_ops
                 p,q=sketch_ops.projection(s,c.First,c.FirstPos,c.Second)
-                self.items.append((-j-1,'gap',world(p),world(q),fmt(c.Value),j))
+                kind='edge' if c.Name.startswith('Edge') else 'gap'
+                self.items.append((-j-1,kind,world(p),world(q),fmt(c.Value),j))
             if c.Type in symbols and c.First>=0:
                 g=s.Geometry[c.First]
                 symbol=symbols[c.Type]
@@ -148,6 +149,7 @@ class Notes:
         def arrow(a,d):
             for sign in [-1,1]:lines.append([a,plus(plus(a,d,8),normal(d),3*sign)])
         center=[self.project(p) for _,k,a,b,_,_ in self.items for p in (a,b)]
+        bounds=[(min(v),max(v)) for v in zip(*center)]
         center=tuple(sum(v)/len(v) for v in zip(*center))
         for i,k,a,b,label,idx in self.items:
             p,q=self.project(a),self.project(b)
@@ -170,6 +172,15 @@ class Notes:
                 if math.dist(p,q)<8:continue
                 if math.dist(center,plus(mid,n))<math.dist(center,mid):n=(-n[0],-n[1])
                 offset=59 if k in ('gap','angle') else 33
+                if k=='edge' and not placed:
+                    # Reserve the inner dimension row for the panel width and height.
+                    axis=int(abs(n[1])>abs(n[0]))
+                    side=int(n[axis]>0)
+                    outer=bounds[axis][side]
+                    target=outer+(65 if side else -65)
+                    margin=14 if axis else half+2
+                    if margin<target<(H if axis else W)-margin:
+                        offset=(target-mid[axis])/n[axis]
                 if placed:
                     r=vec(mid,placed);offset=r[0]*n[0]+r[1]*n[1]
                     if offset<0:n=(-n[0],-n[1]);offset=-offset
