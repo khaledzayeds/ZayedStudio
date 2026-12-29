@@ -70,8 +70,8 @@ def run(w):
             w.buttons['Smart Dimension'].click()
             g=s.Geometry[i];point=g.value((g.FirstParameter+g.LastParameter)/2)
             pt=pos(tuple(s.Placement.multVec(point)))
-            C.QTimer.singleShot(180,enter)
             T.mouseMove(v,pt,20)
+            C.QTimer.singleShot(180,enter)
             T.mouseClick(v,Q.LeftButton,Q.NoModifier,pt)
             assert not errors,errors
             assert abs(K.measure(s,i)[1]-new)<.002,(K.measure(s,i),pt)

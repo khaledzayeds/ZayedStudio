@@ -9,7 +9,8 @@ app=W.QApplication(sys.argv[:1])
 app.setStyle('Fusion')
 app.setWindowIcon(G.QIcon())
 import FreeCAD as A,Part,Sketcher
-from sketch_mouse import Pencil
+from sketch_mouse import Pencil, RELATIONS
+import foundation as FD, sketch_ops as X
 from handles import Handles
 import direct_edit as E
 import body_pattern as BP, pattern_ui as PU
@@ -67,6 +68,7 @@ class Studio(W.QMainWindow):
         super().__init__()
         self.face=None;self.pending=None;self.support=None
         self.win=self;self.testing=test;self.ar=True;self.d=None;self.dirty=False;self.current='';self.tab=0
+        self.editName=self.plane=''
         self.jobs=[];self.setWindowTitle('Zayed Studio')
         logo=G.QPixmap(64,64);logo.fill(G.QColor('#102a39'))
         p=G.QPainter(logo);p.setPen(G.QColor('#5de5cb'));p.setFont(G.QFont('Segoe UI',35,700));p.drawText(logo.rect(),Q.AlignCenter,'Z');p.end()
@@ -83,6 +85,12 @@ class Studio(W.QMainWindow):
         self.treeTitle=title('');side.addWidget(self.treeTitle)
         self.tree=W.QTreeWidget();self.tree.setHeaderHidden(True);self.tree.setIndentation(12)
         self.tree.itemClicked.connect(lambda i,k:self.run(lambda:self.pick(i.data(0,Q.UserRole))))
+        self.tree.itemDoubleClicked.connect(lambda n,k:self.run(self.editSketch))
+        self.tree.setContextMenuPolicy(Q.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self.treeMenu)
+        delete=G.QShortcut(G.QKeySequence('Delete'),self.tree)
+        delete.setContext(Q.WidgetShortcut)
+        delete.activated.connect(lambda:self.run(self.deleteFeature))
         side.addWidget(self.tree,1)
         self.meta=title('');side.addWidget(self.meta)
         pane=W.QWidget();self.split.addWidget(pane)
@@ -125,7 +133,7 @@ class Studio(W.QMainWindow):
         logo=W.QLabel('ZAYED   STUDIO');logo.setObjectName('logo');self.head.addWidget(logo)
         for s,fn in [('New/جديد',self.new),('Open/فتح',self.open),('Save/حفظ',self.save),('Save as/حفظ باسم',lambda:self.save(True)),('↶',lambda:self.history(False)),('↷',lambda:self.history(True))]:self.button(self.head,s,fn)
         self.head.addStretch()
-        self.head.addWidget(title(self.t('PREVIEW   0.17/نسخة تجريبية   0.17')))
+        self.head.addWidget(title(self.t('PREVIEW   0.18/نسخة تجريبية   0.18')))
         self.button(self.head,'العربية/English',self.language)
         self.choices=[]
         for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Blender • Export/التصدير • Blender','Assembly/تجميع','Bodies/أجسام']):
@@ -161,6 +169,14 @@ class Studio(W.QMainWindow):
             add('Move section/نقل مقطع',self.moveSketch)
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
         if i==1:
+            self.planes=W.QComboBox()
+            self.planes.addItems([self.t(label) for label in ['Auto/تلقائي','Top/علوي','Front/أمامي','Right/جانبي']])
+            self.planes.setCurrentIndex(['','XY','XZ','YZ'].index(self.plane))
+            self.planes.activated.connect(self.setPlane)
+            self.planes.setEnabled(not self.editing())
+            self.planes.setToolTip(self.t('Pick a plane to keep drawing in one sketch, or click a flat face/اختار مستوى للرسم في اسكتش واحد أو اضغط على وجه مستوٍ'))
+            self.actions.addWidget(self.planes)
+            add('Relations/قيود',self.sketchMenu)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
             add('Arc/قوس',lambda:self.pencil.start('Arc'))
             add('Rectangle/مستطيل',lambda:self.begin('Rectangle'))
@@ -169,7 +185,7 @@ class Studio(W.QMainWindow):
             self.buttons['Snap'].setCheckable(True);self.buttons['Snap'].setChecked(self.pencil.snap)
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
             add('Back/تراجع',self.pencil.back)
-            add('Finish/إنهاء',self.pencil.finish)
+            add('Finish/إنهاء',self.finishSketch,bool(self.editName))
             for k in ['Gap/مسافة','Angle/زاوية','Trim/قص','Parallel/توازي','Tangent/تماس']:
                 add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
@@ -227,6 +243,7 @@ class Studio(W.QMainWindow):
         else:e.ignore()
     def install(self,d,example=False):
         self.v.cancel();self.pending=None
+        self.editName=self.plane=''
         self.bodyName=''
         old=self.d;self.d=d;self.d.UndoMode=1;self.example=example;self.dirty=False
         self.current='';self.refresh(True)
@@ -296,6 +313,7 @@ class Studio(W.QMainWindow):
         try:sub=O.nearest(o,point)
         except ValueError as e:
             self.statusBar().showMessage(str(e),5000);return
+        self.plane=''
         self.face=(o.Name,sub)
         self.v.highlightFace(o.Shape.getElement(sub))
         self.statusBar().showMessage(o.Label+'  •  '+sub+'   '+self.t('Draw a rectangle or circle/ارسم مستطيل أو دائرة'))
@@ -310,6 +328,7 @@ class Studio(W.QMainWindow):
         self.face=None;self.pending=None
         if self.v.mode:self.v.cancel()
         if self.v.highlight:self.v.highlightFace()
+        if name!=self.editName:self.editName=''
         self.current=name or ''
         s=self.item()
         body=(s if s.TypeId==M.BODY else M.owner(s)) if s else None
@@ -377,6 +396,10 @@ class Studio(W.QMainWindow):
             self.button(f,o.Base[0].Label,lambda:self.pick(o.Base[0].Name))
         elif o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
+                self.button(f,'Edit sketch/تعديل الاسكتش',self.editSketch,'action')
+                self.button(f,'Construction/إنشائي',lambda:self.erase(True))
+                if o.Constraints:
+                    self.button(f,'Manage constraints/إدارة القيود',lambda:self.manageRelations(o))
                 state=E.state(o)
                 status=self.t({'free':'Under Defined/غير مكتمل التقييد','fixed':'Fully Defined/مقيّد بالكامل','error':'Constraint error/تعارض قيود'}[state])
                 if self.ar and state=='fixed':status+='  •  Fully Defined'
@@ -467,6 +490,103 @@ class Studio(W.QMainWindow):
         with M.transaction(self.d,'Depth'):
             o.Depth=n;self.d.recompute();O.validate(self.d)
         self.changed(o)
+    def editing(self):
+        return self.item() if self.editName and self.editName==self.current else None
+    def editSketch(self):
+        s=self.item()
+        if not s or s.TypeId!=M.SK:return
+        self.editName=s.Name
+        self.align(s)
+        self.ribbon(1)
+        self.statusBar().showMessage(self.t('Add profiles or select geometry or a badge and press Delete/أضف محيط أو اختار عنصر أو رمز قيد واضغط Delete'))
+    def finishSketch(self):
+        if self.pencil.active:return self.pencil.finish()
+        self.v.cancel()
+        self.editName=''
+        self.ribbon(0)
+        self.v.view('iso')
+    def drawComplete(self,s):
+        keep=bool(self.editName or self.plane)
+        self.plane=''
+        self.changed(s)
+        if keep:self.editSketch()
+        else:self.ribbon(0)
+    def manageRelations(self,s):
+        dlg=W.QDialog(self)
+        dlg.setWindowTitle(self.t('Sketch constraints/قيود الاسكتش'))
+        lay=W.QVBoxLayout(dlg)
+        rows=W.QListWidget()
+        lay.addWidget(rows)
+        for i,c in enumerate(s.Constraints):
+            ids=[str(n+1) for n in (c.First,c.Second) if n>=0]
+            kind='Concentric' if c.Type=='Coincident' and c.FirstPos==c.SecondPos==3 else c.Type
+            label=next((self.t(k) for k in RELATIONS if k.startswith(kind+'/')),kind)
+            rows.addItem('%d   %s   [%s]'%(i+1,c.Name or label,', '.join(ids)))
+        def select(i):
+            self.v.notes.selection=('Constraint',i)
+            self.v.draw()
+        rows.currentRowChanged.connect(select)
+        rows.setCurrentRow(0)
+        self.button(lay,'Delete constraint/مسح القيد',dlg.accept,'action')
+        self.button(lay,'Cancel/إلغاء',dlg.reject)
+        dlg.resize(320,400)
+        try:
+            if dlg.exec() and rows.currentRow()>=0:
+                X.modify(s,'Constraint',rows.currentRow())
+                self.changed(s)
+        finally:
+            self.v.notes.selection=None
+            self.v.draw()
+            dlg.deleteLater()
+    def sketchMenu(self):
+        menu=W.QMenu(self)
+        for label in RELATIONS:
+            menu.addAction(self.t(label),lambda checked=False,k=label:self.run(lambda:self.pencil.smart(k.split('/')[0])))
+        menu.addSeparator()
+        menu.addAction(self.t('Construction/إنشائي'),lambda:self.run(lambda:self.erase(True)))
+        menu.addAction(self.t('Delete selection/مسح المحدد'),lambda:self.run(self.erase))
+        menu.exec(G.QCursor.pos())
+        menu.deleteLater()
+    def erase(self,construction=False):
+        hit=self.v.notes.selection
+        s=self.item()
+        if not hit or not s or s.TypeId!=M.SK or (construction and hit[0]!='Geometry'):
+            self.statusBar().showMessage(self.t('Select geometry or a constraint/اختار عنصر أو علامة قيد'),4000)
+            return
+        X.modify(s,'Construction' if construction else hit[0],hit[1])
+        self.changed(s)
+    def treeMenu(self,pos):
+        n=self.tree.itemAt(pos)
+        if not n:return
+        self.pick(n.data(0,Q.UserRole))
+        menu=W.QMenu(self.tree)
+        if self.item().TypeId==M.SK:menu.addAction(self.t('Edit sketch/تعديل الاسكتش'),self.editSketch)
+        menu.addAction(self.t('Delete/مسح'),lambda:self.run(self.deleteFeature))
+        menu.exec(self.tree.viewport().mapToGlobal(pos))
+        menu.deleteLater()
+    def deleteFeature(self):
+        n=self.tree.currentItem()
+        if not n:return
+        o=self.d.getObject(n.data(0,Q.UserRole))
+        def supported(f):
+            return f.TypeId in (M.SK,)+M.SOLIDS+M.BOOL or BP.ours(f) or O.linked(f) or F.ours(f)
+        items=FD.dependents(o)
+        if not all(supported(f) for f in items):
+            raise ValueError(self.t('Select a regular part feature/اختار عملية من قطعة عادية'))
+        if len(items)>1:
+            msg=self.t('Delete with dependent operations?/مسح العملية وكل العمليات التابعة؟')
+            box=W.QMessageBox
+            if box.question(self,o.Label,msg+'\n'+'\n'.join(f.Label for f in items[:-1]),box.Yes|box.Cancel,box.Cancel)!=box.Yes:return
+        self.v.notes.set()
+        FD.remove(items)
+        self.current=self.editName=''
+        self.changed()
+    def setPlane(self,index):
+        self.plane=['','XY','XZ','YZ'][index]
+        if self.plane:
+            self.face=None
+            self.editName=''
+            self.v.highlightFace()
     def onFace(self,cut,mode):
         self.begin(mode)
         self.pending=cut
@@ -476,8 +596,14 @@ class Studio(W.QMainWindow):
         self.sketchBody=self.activeBody()
         if len(M.bodies(self.d))>1 and not self.sketchBody:raise ValueError(self.t('Select body/اختار جسم'))
         seq=M.features(self.sketchBody) if self.sketchBody else []
+        if self.editing():
+            s=self.item()
+            self.v.begin(mode,0,s.Placement)
+            self.v.notes.set(s)
+            self.v.draw()
+            return
         if self.face:self.support=(self.d.getObject(self.face[0]),self.face[1])
-        elif seq:self.support=M.topface(seq[-1])
+        elif seq and not self.plane:self.support=M.topface(seq[-1])
         if self.support:
             obj,sub=self.support
             face=obj.Shape.getElement(sub)
@@ -485,7 +611,7 @@ class Studio(W.QMainWindow):
             self.v.highlightFace(face)
             self.v.begin(mode,0,O.frame(face))
         else:
-            self.v.begin(mode,0)
+            self.v.begin(mode,0,M.plane_frame(self.plane) if self.plane in ("XZ","YZ") else None)
             if self.sketchBody and len(M.bodies(self.d))>1:
                 self.v.bodyHidden=list(self.v.items)
                 for a in self.v.bodyHidden:a.VisibilityOff()
@@ -497,34 +623,21 @@ class Studio(W.QMainWindow):
         pending=self.pending
         obj,sub=self.support or (None,None)
         external=obj and obj.TypeId not in M.SOLIDS
-        s=self.d.addObject(M.SK,'Sketch') if external else M.sketch(self.d,body=self.sketchBody)
-        try:
-            with M.transaction(self.d,'Sketch'):
+        s=self.editing()
+        with M.transaction(self.d,'Sketch profile'):
+            if not s:
+                if external:s=self.d.addObject(M.SK,'Sketch')
+                else:
+                    body=self.sketchBody or self.d.addObject(M.BODY,'Body')
+                    s=body.newObject(M.SK,'Sketch')
                 if obj:
                     s.AttachmentSupport=[(obj,[sub])]
                     s.MapMode='FlatFace';self.d.recompute()
-                    frame=self.v.frame
-                    rotation=s.Placement.Rotation.inverted().multiply(frame.Rotation)
-                    s.AttachmentOffset=A.Placement(A.Vector(),rotation)
-                    self.d.recompute()
-                    inv=s.Placement.inverse()
-                    p,q=[inv.multVec(frame.multVec(A.Vector(i,j,0))) for i,j in (a,b)]
-                    x,y,u,v=p.x,p.y,q.x,q.y
-                if mode=='Circle':M.profile(s,'circle',(x,y,math.hypot(x-u,y-v)*2))
-                else:
-                    x0,y0=min(x,u),min(y,v)
-                    pts=[A.Vector(i,j,0) for i,j in [(x0,y0),(max(x,u),y0),(max(x,u),max(y,v)),(x0,max(y,v))]]
-                    for i in range(4):s.addGeometry(Part.LineSegment(pts[i],pts[(i+1)%4]),False)
-                    for i in range(4):
-                        s.addConstraint(Sketcher.Constraint('Coincident',i,2,(i+1)%4,1))
-                        s.addConstraint(Sketcher.Constraint('Horizontal' if i%2==0 else 'Vertical',i))
-                    for name,args in [('Width',('Distance',0,abs(x-u))),('Height',('Distance',1,abs(y-v))),('X',('DistanceX',0,1,x0)),('Y',('DistanceY',0,1,y0))]:
-                        s.renameConstraint(s.addConstraint(Sketcher.Constraint(*args)),name)
-                    self.d.recompute()
-                    if not s.FullyConstrained:raise ValueError('Sketch constraints')
-        except Exception:
-            self.d.removeObject(s.Name);self.d.recompute();raise
-        self.changed(s);self.ribbon(0)
+                    s.AttachmentOffset=s.Placement.inverse().multiply(self.v.frame)
+                else:s.Placement=M.plane_frame(self.plane)
+            FD.append(s,mode,a,b)
+            X.check(s)
+        self.drawComplete(s)
         if pending is not None:self.solid(pending)
     def solid(self,cut,length=None):
         if WB.feature(self.d):raise ValueError(self.t('Create cuts before adding the bend/اعمل الفتحات قبل إضافة الثنية'))
@@ -533,6 +646,13 @@ class Studio(W.QMainWindow):
             if self.face:return self.onFace(cut,'Circle' if cut else 'Rectangle')
             self.ribbon(1)
             self.statusBar().showMessage(self.t('Select a flat face or sketch first/اختار وجه مستوٍ أو اسكتش الأول'),8000)
+            return
+        bad=FD.problems(s)
+        if bad:
+            self.editSketch()
+            self.v.notes.errors=[tuple(p) for p in bad]
+            self.v.draw()
+            self.statusBar().showMessage(self.t('Red crosses mark gaps or intersections/العلامات الحمراء عند الفتحات أو التقاطعات'))
             return
         reverse=through=False
         if length is None:
@@ -638,7 +758,7 @@ def main(test=False):
             w.load(ROOT/'Loft.FCStd',True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:
-                from pattern_test import run
+                from foundation_test import run
                 run(w)
         except Exception:traceback.print_exc()
     C.QTimer.singleShot(150,start)

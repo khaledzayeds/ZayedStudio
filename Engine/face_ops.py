@@ -26,12 +26,13 @@ def base(s):
     if s.AttachmentSupport:return s.AttachmentSupport[0][0]
     return None
 def shape(s,target,cut,length,reverse=False,through=False):
-    if length<=0 or len(s.Shape.Wires)!=1 or not s.Shape.Wires[0].isClosed():
-        raise ValueError('One closed profile required • ارسم محيط واحد مغلق')
+    import foundation
+    if length<=0:raise ValueError('Depth must be positive')
+    face=foundation.region(s)
     if cut and target is None:raise ValueError('Extrude first • ابدأ بالبثق')
     if through:length=target.Shape.BoundBox.DiagonalLength*2+1
     direction=s.Placement.Rotation.multVec(V(0,0,(-1 if cut!=reverse else 1)*length))
-    tool=Part.Face(s.Shape.Wires[0]).extrude(direction)
+    tool=face.extrude(direction)
     if target is None:result=tool
     else:
         old=target.Shape

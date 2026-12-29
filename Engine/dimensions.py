@@ -23,12 +23,13 @@ class Notes:
         for a in self.actors:self.v.r.RemoveViewProp(a)
         self.actors=[];self.labels=[]
     def set(self,s=None):
+        self.selection=None;self.marks=[];self.errors=[];self.badges=[];self.construction=set()
         self.remove();self.items=[];self.points=[];self.paths=[];self.handles=[];self.sketch=s
         if s is None:return
         self.offsets=E.slots(s);self.status=E.state(s)
         def world(p):return tuple(s.Placement.multVec(p))
         for i,g in enumerate(s.Geometry):
-            if s.getConstruction(i):continue
+            if s.getConstruction(i):self.construction.add(i)
             if not isinstance(g,(Part.LineSegment,Part.ArcOfCircle,Part.Circle)):continue
             k,val,idx=K.measure(s,i)
             ids=(1,2,3) if isinstance(g,Part.ArcOfCircle) else (3,) if isinstance(g,Part.Circle) else (1,2)
@@ -42,6 +43,13 @@ class Notes:
                 p=g.value((g.FirstParameter+g.LastParameter)*.5 if arc else .7)
                 self.items.append((i,'radial',world(g.Center),world(p),('R' if arc else 'Ø')+fmt(val),idx))
         for j,c in enumerate(s.Constraints):
+            symbols={'Horizontal':'H','Vertical':'V','Coincident':'C','Equal':'=','Tangent':'T','Parallel':'//','Perpendicular':'L'}
+            if c.Type in symbols and c.First>=0:
+                g=s.Geometry[c.First]
+                symbol=symbols[c.Type]
+                if c.Type=='Coincident' and c.FirstPos==c.SecondPos==3:symbol='O'
+                pt=s.getPoint(c.First,c.FirstPos) if c.FirstPos in (1,2,3) else g.value((g.FirstParameter+g.LastParameter)*.5)
+                self.marks.append((j,symbol,world(pt)))
             if c.Name.startswith('Gap') and c.Type=='Distance':
                 self.items.append((-j-1,'gap',world(s.getPoint(c.First,c.FirstPos)),world(s.getPoint(c.Second,c.SecondPos)),fmt(c.Value),j))
             if c.Name.startswith('Angle') and c.Type=='Angle' and c.Second>=0:
@@ -60,7 +68,11 @@ class Notes:
         xy=self.v.xy(p)
         if not self.handles:return None
         h=min(self.handles,key=lambda h:math.dist(h[2],xy))
-        return h[:2] if math.dist(h[2],xy)<9 else None
+        radius=9
+        if h[1]==3:
+            point=next((b for i,kind,a,b,_,_ in self.items if i==h[0] and kind=='radial'),None)
+            if point:radius=min(radius,math.dist(h[2],self.project(point))*.52)
+        return h[:2] if math.dist(h[2],xy)<radius else None
     def poly(self,lines,rgb,width):
         pts=vtkPoints();cells=vtkCellArray()
         for path in lines:
@@ -71,16 +83,59 @@ class Notes:
         stroke=vtkActor2D();stroke.SetMapper(mapper);stroke.PickableOff()
         stroke.GetProperty().SetColor(*rgb);stroke.GetProperty().SetLineWidth(width)
         self.actors.append(stroke);self.v.r.AddViewProp(stroke)
+    def select(self,pos):
+        x,y=self.v.xy(pos)
+        self.selection=None
+        for i,u,v in self.badges:
+            if abs(x-u)<10 and abs(y-v)<10:self.selection=('Constraint',i);break
+        best=7
+        if not self.selection:
+            for item,path in zip(self.items,self.paths):
+                p=self.project(path[0])
+                for point in path[1:]:
+                    q=self.project(point)
+                    dx,dy=vec(p,q)
+                    t=max(0,min(1,((x-p[0])*dx+(y-p[1])*dy)/max(1e-10,dx*dx+dy*dy)))
+                    err=math.dist((x,y),plus(p,(dx,dy),t))
+                    if err<best:best=err;self.selection=('Geometry',item[0])
+                    p=q
+        self.v.draw()
+        return self.selection
+
+    def symbols(self):
+        for j,label,pt in self.marks:
+            a,b=self.project(pt)
+            x,y=a+15,b+14
+            while any(abs(x-u)<21 and abs(y-v)<21 for _,u,v in self.badges):x+=22
+            self.badges.append((j,x,y))
+            text=vtkTextActor();text.SetInput(' '+label+' ')
+            t=text.GetTextProperty();t.SetFontSize(14);t.BoldOn()
+            t.SetJustificationToCentered();t.SetVerticalJustificationToCentered()
+            t.SetColor(1,1,1)
+            t.SetBackgroundColor(*((.86,.34,.05) if self.selection==('Constraint',j) else (.07,.38,.45)))
+            t.SetBackgroundOpacity(1)
+            text.SetDisplayPosition(round(x),round(y));text.PickableOff()
+            self.actors.append(text);self.v.r.AddViewProp(text)
+        for pt in self.errors:
+            x,y=self.project(pt)
+            self.poly([[(x-8,y-8),(x+8,y+8)],[(x-8,y+8),(x+8,y-8)]],(1,.14,.18),4)
+
     def render(self):
         self.remove()
-        self.anchors={};self.handles=[]
+        self.anchors={};self.handles=[];self.badges=[]
         if not self.items or self.v.solidPreview:return
-        if not self.v.mode:
+        if not self.v.mode or self.v.mode in ('Rectangle','Circle','Line','Arc'):
             color=E.COLORS[self.status]
             rgb=tuple(int(color[i:i+2],16)/255 for i in (1,3,5))
             self.poly([[self.project(p) for p in path] for path in self.paths],rgb,2.5)
+            for item,path in zip(self.items,self.paths):
+                i=item[0]
+                if self.selection==('Geometry',i) or i in self.construction:
+                    color=(1,.51,.07) if self.selection==('Geometry',i) else (.72,.52,1)
+                    self.poly([[self.project(p) for p in path]],color,4)
             self.handles=[(i,j,self.project(p)) for i,j,p in self.points]
             self.poly([[(x-4,y-4),(x+4,y-4),(x+4,y+4),(x-4,y+4),(x-4,y-4)] for i,j,(x,y) in self.handles],rgb,2.8)
+        if not self.v.mode:self.symbols()
         if not self.enabled:return
         W,H=self.v.GetRenderWindow().GetSize()
         if min(W,H)<80:return
@@ -119,7 +174,8 @@ class Notes:
                     x,y=placed;lines.append([plus(mid,n,offset),placed])
                 lines.extend([[plus(p,n,4),plus(u,n,6)],[plus(q,n,4),plus(v,n,6)],[u,v]])
                 arrow(u,d);arrow(v,(-d[0],-d[1]))
-            if not (-half<x<W+half and -15<y<H+15):continue
+            if not (-half<x<W+half and -15<y<H+15):
+                if not (min(p[0],q[0])<W and max(p[0],q[0])>0 and min(p[1],q[1])<H and max(p[1],q[1])>0):continue
             x=max(half+2,min(W-half-2,x));y=max(14,min(H-14,y))
             for _ in range(0 if placed else 4):
                 if not any(abs(x-u)<half+w and abs(y-v)<25 for _,u,v,w in self.labels):break

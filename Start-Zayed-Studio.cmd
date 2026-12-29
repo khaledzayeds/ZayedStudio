@@ -16,5 +16,9 @@ set "PYTHONHOME="
 set "QT_PLUGIN_PATH=%CAD%\lib\qt6\plugins"
 set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_PLUGIN_PATH%\platforms"
 set "FREECAD_USER_HOME=%CD%\P1\profile"
+set "TEMP=%FREECAD_USER_HOME%\temp"
+if not exist "%TEMP%\" mkdir "%TEMP%" || exit /b 1
+set "TMP=%TEMP%"
+set "TMPDIR=%TEMP%"
 start "Zayed Studio" "%CAD%\bin\pythonw.exe" "%CD%\Studio.pyw"
 endlocal

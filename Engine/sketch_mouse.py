@@ -3,7 +3,8 @@ import math
 import FreeCAD as A, Part, model as M
 import face_ops as O, sketch_chain as K
 import sketch_ops as X
-EDIT=('Smart Dimension','Gap','Angle','Parallel','Tangent','Trim')
+RELATIONS=['Horizontal/أفقي','Vertical/رأسي','Coincident/تطابق','Equal/تساوي','Concentric/متحد المركز']
+EDIT=tuple(k.split('/')[0] for k in RELATIONS)+('Smart Dimension','Gap','Angle','Parallel','Tangent','Trim')
 from studio_view import strokes
 Q=C.Qt
 
@@ -37,6 +38,11 @@ class Pencil(C.QObject):
                 inv=self.v.frame.inverse()
                 for v in obj.Shape.getElement(sub).Vertexes:
                     p=inv.multVec(v.Point);self.external.append((p.x,p.y))
+            if self.w.editing():
+                s=self.w.item()
+                for i,g in enumerate(s.Geometry):
+                    if isinstance(g,(Part.LineSegment,Part.ArcOfCircle)):
+                        self.external.extend(tuple(s.getPoint(i,j))[:2] for j in (1,2))
             self.v.highlightFace()
         elif self.tool in EDIT:
             self.stop();return self.start(tool)
@@ -140,8 +146,8 @@ class Pencil(C.QObject):
         if self.end is not None:raise ValueError(self.w.t('Set the arc curvature first/حدد انحناء القوس الأول'))
         if not self.segs:return self.stop()
         w=self.w
-        s=K.build(w.d,w.support,self.v.frame,self.segs,w.sketchBody)
-        self.stop();w.changed(s);w.ribbon(0)
+        s=K.build(w.d,w.support,self.v.frame,self.segs,w.sketchBody,w.editing())
+        self.stop();w.drawComplete(s)
         self.message(w.t('Closed profile/محيط مغلق') if s.Shape.Wires and s.Shape.Wires[0].isClosed() else w.t('Open profile/مسار مفتوح'))
     def duplicate(self,tool):
         s=self.w.item()
@@ -168,7 +174,7 @@ class Pencil(C.QObject):
         self.v.notes.set(s)
         self.paths={}
         for i,g in enumerate(s.Geometry):
-            if s.getConstruction(i) or not isinstance(g,(Part.LineSegment,Part.Circle,Part.ArcOfCircle)):continue
+            if not isinstance(g,(Part.LineSegment,Part.Circle,Part.ArcOfCircle)):continue
             self.paths[i]=[(p.x,p.y) for p in g.toShape().discretize(Deflection=.04)]
         if not self.paths:
             self.stop();raise ValueError('No supported geometry')
@@ -195,6 +201,7 @@ class Pencil(C.QObject):
         else:self.message(self.w.t('Click line, arc or circle   ·   Esc exits/اضغط على خط أو قوس أو دائرة   ·   خروج Esc'))
         if self.tool!='Smart Dimension':
             hint=self.w.t('Pick the second element/اختار العنصر الثاني') if self.firstHit else self.w.t('Pick first element/اختار العنصر الأول')
+            if self.tool in ('Horizontal','Vertical'):hint=self.w.t('Pick a line/اختار خط')
             if self.tool=='Trim':hint=self.w.t('Click the section to remove/اضغط على الجزء المطلوب حذفه')
             if self.tool=='Gap':hint=self.w.t('Pick two endpoints or circle centers/اختار طرفين أو مركزي دائرتين')
             self.message(self.tool+'  •  '+hint)
@@ -202,14 +209,16 @@ class Pencil(C.QObject):
     def operation(self,pos):
         i=self.hit;s=self.sk;tool=self.tool
         p=self.v.point(pos)
-        if tool=='Trim':
+        if tool in ('Horizontal','Vertical'):
+            X.relation(s,i,None,tool)
+        elif tool=='Trim':
             X.trim(s,i,p)
         else:
             g=s.Geometry[i]
             if tool in ('Angle','Parallel') and not isinstance(g,Part.LineSegment):
                 raise ValueError(self.w.t('Select a straight line/اختار خط مستقيم'))
             pt=0
-            if tool=='Gap':
+            if tool in ('Gap','Coincident'):
                 ids=(3,) if isinstance(g,Part.Circle) else (1,2)
                 pt=min(ids,key=lambda j:math.dist(tuple(s.getPoint(i,j))[:2],p))
             if self.firstHit is None:
@@ -223,7 +232,7 @@ class Pencil(C.QObject):
                 value,ok=W.QInputDialog.getDouble(self.w,tool,'mm' if tool=='Gap' else '°',value,.001,1e5 if tool=='Gap' else 179.999,3)
                 if not ok:self.firstHit=None;return
                 X.pair(s,tool,first,(i,pt),value)
-            else:X.relation(s,first[0],i,tool)
+            else:X.relation(s,first[0],i,tool,(first[1],pt) if tool=='Coincident' else None)
         self.stop();self.w.changed(s)
     def edit(self,pos):
         self.hover(pos)

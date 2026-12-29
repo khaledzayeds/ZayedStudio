@@ -12,15 +12,42 @@ def check(s):
         raise ValueError('Conflicting constraints • قيود متعارضة')
     M.check(M.owner(s));O.validate(d);F.check(d)
 
-def relation(s,i,j,kind):
+def modify(s,op,i):
+    with M.transaction(s.Document,op):
+        if op=='Construction':s.toggleConstruction(i)
+        elif op=='Constraint':s.delConstraint(i)
+        else:s.delGeometry(i)
+        if op!='Construction' and hasattr(s,'StudioLabels'):
+            import json,direct_edit
+            shifted={}
+            for k,v in direct_edit.slots(s).items():
+                n=int(k)
+                if n<0:continue
+                if op=='Geometry' and n==i:continue
+                shifted[str(n-1 if op=='Geometry' and n>i else n)]=v
+            s.StudioLabels=json.dumps(shifted)
+        check(s)
+
+def relation(s,i,j,kind,points=None):
+    if kind in ('Horizontal','Vertical'):
+        if not isinstance(s.Geometry[i],Part.LineSegment):raise ValueError('Pick a line • اختار خط')
+        with M.transaction(s.Document,kind):
+            s.addConstraint(C(kind,i))
+            check(s)
+        return
     if i==j:raise ValueError('Pick two different edges • اختار عنصرين مختلفين')
     g,h=s.Geometry[i],s.Geometry[j]
+    if kind=='Equal' and isinstance(g,Part.LineSegment)!=isinstance(h,Part.LineSegment):
+        raise ValueError('Choose two lines or two radii • اختار خطين أو نصفي قطر')
+    if kind=='Concentric':
+        if not all(isinstance(x,(Part.Circle,Part.ArcOfCircle)) for x in (g,h)):raise ValueError('Pick circles or arcs • اختار دوائر أو أقواس')
+        kind='Coincident';points=(3,3)
     if kind=='Parallel' and not all(isinstance(x,Part.LineSegment) for x in (g,h)):
         raise ValueError('Select two lines • اختار خطين')
     if kind=='Tangent' and all(isinstance(x,Part.LineSegment) for x in (g,h)):
         raise ValueError('Pick an arc or circle • اختار قوس أو دائرة')
     with M.transaction(s.Document,kind):
-        shared=None
+        shared=(i,points[0],j,points[1]) if points else None
         if kind=='Tangent':
             for k,c in enumerate(s.Constraints):
                 if c.Type=='Coincident' and {c.First,c.Second}=={i,j}:

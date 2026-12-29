@@ -23,11 +23,12 @@ def path(a,b,p):
     x,y,r,start,sweep=arc(a,b,p)
     return [(x+r*math.cos(start+sweep*i/64),y+r*math.sin(start+sweep*i/64)) for i in range(65)]
 
-def build(d,support,frame,segments,active=None):
+def build(d,support,frame,segments,active=None,existing=None):
     if not segments:raise ValueError('Empty profile • ارسم الأول')
     obj,sub=support or (None,None)
     with M.transaction(d,'Sketch chain'):
-        if obj and obj.TypeId not in M.SOLIDS:
+        if existing:s=existing
+        elif obj and obj.TypeId not in M.SOLIDS:
             s=d.addObject(M.SK,'Sketch')
         else:
             bodies=M.bodies(d)
@@ -35,11 +36,15 @@ def build(d,support,frame,segments,active=None):
             if not body and len(bodies)>1:raise ValueError('Select a body • اختار جسم')
             body=body or (bodies[0] if bodies else d.addObject(M.BODY,'Body'))
             s=body.newObject(M.SK,'Sketch')
-        if obj:
+        if not existing and obj:
             s.AttachmentSupport=[(obj,[sub])]
             s.MapMode='FlatFace';d.recompute()
             s.AttachmentOffset=s.Placement.inverse().multiply(frame);d.recompute()
+        elif not existing and frame:s.Placement=frame
         ends={}
+        for i,g in enumerate(s.Geometry):
+            if isinstance(g,(Part.LineSegment,Part.ArcOfCircle)):
+                for j in (1,2):ends[tuple(s.getPoint(i,j))[:2]]=(i,j)
         constraints=[]
         def vec(a):return V(a[0],a[1],0)
         for a,b,p in segments:
@@ -60,9 +65,7 @@ def build(d,support,frame,segments,active=None):
         d.recompute()
         if s.solve()!=0 or 'Invalid' in s.State or s.Shape.isNull():
             raise ValueError('Conflicting constraints • راجع العلاقات التلقائية')
-        if segments[-1][1]==segments[0][0]:
-            if len(s.Shape.Wires)!=1 or not s.Shape.Wires[0].isClosed() or not Part.Face(s.Shape.Wires[0]).isValid():
-                raise ValueError('Invalid loop • راجع تقاطع حدود الرسم')
+        M.check(M.owner(s));O.validate(d);F.check(d)
         return s
 
 def measure(s,i):

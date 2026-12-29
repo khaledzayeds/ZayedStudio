@@ -38,6 +38,11 @@ def transaction(d,label):
         d.abortTransaction()
         d.recompute()
         raise
+def plane_frame(plane):
+    if plane=='XZ':return App.Placement(V(),App.Rotation(V(1,0,0),90))
+    if plane=='YZ':return App.Placement(V(),App.Rotation(V(1,1,1),120))
+    return App.Placement()
+
 def sketch(d,plane='XY',face=None,body=None):
     with transaction(d,'Sketch'):
         bs=bodies(d)
@@ -51,8 +56,7 @@ def sketch(d,plane='XY',face=None,body=None):
                 raise ValueError('Select a flat face • اختار وجه مستوٍ')
             s.AttachmentSupport=[(obj,[sub])]
             s.MapMode='FlatFace'
-        elif plane=='XZ': s.Placement=App.Placement(V(),App.Rotation(V(1,0,0),90))
-        elif plane=='YZ': s.Placement=App.Placement(V(),App.Rotation(V(1,1,1),120))
+        else:s.Placement=plane_frame(plane)
         d.recompute()
         check(b)
     return s

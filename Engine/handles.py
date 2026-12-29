@@ -23,7 +23,15 @@ class Handles(C.QObject):
     def press(self,pos):
         key=self.notes.label_at(pos)
         pt=None if key is not None else self.notes.handle_at(pos)
-        if key is None and pt is None:return False
+        self.v.setFocus()
+        if key is None and pt is None:
+            hit=self.notes.select(pos)
+            if hit:
+                self.suppress=True
+                self.message('Delete to remove selection/اضغط Delete لمسح المحدد')
+                return True
+            return False
+        self.notes.selection=None
         self.s=self.notes.sketch;self.start=self.v.xy(pos)
         self.key=key;self.pt=pt;self.tx=None;self.moved=False
         self.active='label' if key is not None else 'point'
@@ -81,6 +89,9 @@ class Handles(C.QObject):
         if ok:
             E.dimension(s,key,n)
             self.w.changed(s)
+            width,height=self.v.GetRenderWindow().GetSize()
+            if any(not (10<x<width-10 and 10<y<height-10) for i,j,(x,y) in self.notes.handles):
+                self.v.view('fit')
     def eventFilter(self,obj,e):
         t=e.type();T=C.QEvent
         if self.suppress and t==T.MouseButtonRelease:self.suppress=False;return True
@@ -99,6 +110,9 @@ class Handles(C.QObject):
             self.w.run(lambda:self.finish(e.button()!=Q.LeftButton))
             return True
         if self.notes.sketch is None:return False
+        if t==T.KeyPress and e.key()==Q.Key_Delete:
+            self.w.run(self.w.erase)
+            return True
         if t==T.MouseButtonDblClick and e.button()==Q.LeftButton:
             key=self.notes.label_at(e.position())
             if key is not None:
