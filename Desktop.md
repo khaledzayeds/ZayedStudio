@@ -1,4 +1,13 @@
-# Zayed Studio · Desktop 0.34
+# Zayed Studio · Desktop 0.35
+
+## From a 2D drawing to separate components
+
+1. In a new part choose **Assembly → Panels from drawing**. Pick a cut-only SVG or DXF. Use closed, non-touching contours. Remove dimensions, engraving and construction paths before import. Nested outlines are treated as openings and islands.
+2. Check the thumbnail and size for each piece. Set material thickness, names and planes. XYZ locates the centre of the profile bounding box at the start of the extrusion, before the in-plane rotation. XY grows along +Z, XZ along −Y, YZ along +X. The default positions reproduce the sheet centred at the origin.
+3. **Apply** creates one Vector Sketch and Extrude per piece in one undo step. In the inspector **Place panel** changes the origin, angle and plane. **Edit Vector Sketch** changes the drawing, **Edit operation** changes depth. **Bodies → Link dimensions** can link panel depths. This does not resize slots embedded in a DXF.
+4. **Export → Prepare for laser** extracts the parts from the current solids. Check scale, spacing, stock and kerf before cutting.
+
+من **تجميع ← ألواح من رسم** اختار ملف قص بمسارات مقفولة. راجع المقاسات وحدّد الاسم والاتجاه ومركز كل قطعة في مستوى بداية البثق. مواضع التجميع يحددها المصمم. بعد التطبيق تقدر تعدّل موضع كل لوح أو رسمه أو عمق البثق من الشجرة. [تقرير التجربة وجدول المواضع](Tests/Design35.md).
 
 ## Insert a part or derive a new one
 

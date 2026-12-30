@@ -19,7 +19,9 @@ def operands(d):
 
 def available(d):
     used=operands(d)
-    return [o for o in d.Objects if (o.TypeId in (M.BODY,)+M.BOOL or P.ours(o) or getattr(o,'InsertedSolid',False)) and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
+    return [o for o in d.Objects if (o.TypeId in (M.BODY,)+M.BOOL or P.ours(o)
+            or getattr(o,'InsertedSolid',False) or (getattr(o,'VectorProfile',None) and o.Visibility))
+            and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
 
 def new(d):
     if d.getObject('AssemblyData') or d.getObject('BoxParameters') or d.getObject('SheetBend') or any(wood.tagged(o) for o in d.Objects):

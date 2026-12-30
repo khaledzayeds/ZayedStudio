@@ -92,6 +92,12 @@ def tool_layout(dialog,key,kind=W.QVBoxLayout,existing=False):
     outer.addLayout(inner,1)
     return inner
 PATHS={
+'Linked copy':'M2 2H15V8H8V15H2ZM10 10H22V22H10Z',
+'Link dimensions':'M2 7H22M2 4V10M22 4V10M6 15H18M6 19H18',
+'Insert part':'M2 4H11L14 7H22V20H2ZM12 9V17M8 13H16',
+'Fit slot':'M2 8H8V15H16V8H22V21H2ZM10 1H14V12H10Z',
+'Prepare for laser':'M1 3H23V21H1ZM4 6H11V18H4ZM14 6H20V11H14ZM14 14H20V18H14Z',
+'Panels from drawing':'M1 5L8 2L15 5L8 8ZM1 5V16L8 20L15 16V5M8 8V20M18 8H23M18 12H23M18 16H23',
 'Drive joint':'M2 7H22M2 17H22M11 7A3 3 0 1 1 5 7A3 3 0 1 1 11 7M19 17A3 3 0 1 1 13 17A3 3 0 1 1 19 17',
 'Joint preview':'M21 12A9 9 0 1 1 12 3L15 3M11 0L15 3L11 6M9 8L16 12L9 16Z',
 'Concentric':'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 0V24',
@@ -155,7 +161,7 @@ PATHS={
 def icon(key,color='#c5d8e3'):
     name=key.split()[0]
     name={'Smart':'Dims','Gap':'Dims','Dimensions':'Dims','Back':'↶','Body':'ISO','Sketch':'Modify','Hinge':'Living','Surface':'Loft','Polyline':'Line','DXF':'Export','STEP':'Export','STL':'Export','Blender':'Export','Add':'Fold','Plane':'Top','Planar':'Top'}.get(name,name)
-    path=PATHS.get(name,PATHS['ISO'])
+    path=PATHS.get(key,PATHS.get(name,PATHS['ISO']))
     pixel=G.QPixmap(64,64);pixel.fill(Q.transparent)
     p=G.QPainter(pixel)
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path transform="translate(1 1)" d="{path}" stroke="{color}" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>'
@@ -170,7 +176,7 @@ GROUPS=[
  [('Surfaces/أسطح','')],
  [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF|Prepare for laser')],
  [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF|Prepare for laser')],
- [('Build/تجميع','Insert part|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
+ [('Build/تجميع','Insert part|Panels from drawing|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
  [('Bodies/أجسام','New body|Linked copy|Link dimensions|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Fit slot|Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
 SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
        'Rectangle':'Rect/مستطيل','Artwork':'Artwork/زخرفة','Move • Rotate':'Move/تحريك','Wood Base':'Board/لوح',
@@ -216,7 +222,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.34')
+    logo.setToolTip('Zayed Studio  ·  0.35')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

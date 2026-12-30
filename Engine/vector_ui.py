@@ -377,6 +377,9 @@ def properties(w,o):
     for text in [d['filename'],'%.2f × %.2f mm'%(d['width'],d['height'])]:
         label=W.QLabel(text);label.setWordWrap(True);f.addWidget(label)
     w.button(f,'Edit Vector Sketch/تعديل الاسكتش المتجهي',lambda:editor(w,s),'action')
+    if hasattr(s,'PlaneOffset'):
+        import panel_import_ui
+        w.button(f,'Place panel/موضع اللوح',lambda:panel_import_ui.show(w,s))
     if V.feature(o):
         f.addWidget(W.QLabel(w.t('Solids/أجسام')+'   × '+str(len(o.Shape.Solids))))
         w.button(f,'Edit operation/تعديل العملية',lambda:solid(w,s,o.VectorCut,o))

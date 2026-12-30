@@ -93,9 +93,9 @@ def dxf(path):
         typ=e.dxftype()
         if typ not in ('LINE','ARC','CIRCLE','POLYLINE','LWPOLYLINE','ELLIPSE','SPLINE'):
             raise ValueError('Unsupported DXF entity • حوّل العنصر لمنحنيات '+typ)
-        layer=doc.layers.get(e.dxf.layer)
-        if layer.is_off() or layer.is_frozen():continue
-        label=e.dxf.layer+' · '+str(e.dxf.color if e.dxf.color!=256 else layer.color)
+        layer=doc.layers.get(e.dxf.layer) if e.dxf.layer in doc.layers else None
+        if layer and (layer.is_off() or layer.is_frozen()):continue
+        label=e.dxf.layer+' · '+str(e.dxf.color if e.dxf.color!=256 else layer.color if layer else 7)
         pts=[]
         for v in make_path(e).flattening(.035/factor,segments=4):
             if abs(v.z*factor)>1e-5:raise ValueError('2D DXF only • اختار ملف ثنائي الأبعاد')

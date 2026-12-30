@@ -4,6 +4,8 @@ import model as M
 
 def fields(d):
     for obj in d.Objects:
+        if getattr(obj,'VectorProfile',None) and not obj.Through:
+            yield obj,'Depth',obj.Label+' · '+obj.Name+' · Depth',obj.Depth.Value
         if obj.TypeId in (M.PAD,M.CUT) and obj.Type=='Length':
             yield obj,'Length',obj.Label+' · '+obj.Name+' · Length',obj.Length.Value
         elif obj.TypeId==M.SK:

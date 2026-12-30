@@ -1,5 +1,6 @@
 """Linked vector profiles. Keep imported paths separate from the sketch solver."""
 import json, math
+from contextlib import nullcontext
 from functools import lru_cache
 import FreeCAD as App, Part
 import model as M
@@ -47,7 +48,10 @@ def region(data):
     return p
 
 def frame(o):
-    if not o.VectorFace:return M.plane_frame(o.VectorPlane)
+    if not o.VectorFace:
+        frame=M.plane_frame(o.VectorPlane)
+        frame.Base=frame.Rotation.multVec(V(0,0,getattr(o,'PlaneOffset',0.)))
+        return frame
     target,names=o.VectorFace
     face,f=artwork.support(target,names[0])
     if (face.normalAt(0,0)-o.SupportNormal).Length>1e-5:
@@ -145,8 +149,8 @@ class Solid:
         o.Shape=build(o.VectorProfile,o.VectorCut,o.Depth.Value,o.Through,getattr(o,'KeepLargest',False),self)
         self.source=o.Shape
 
-def save(doc,data,plane='XY',support=None,edit=None):
-    with M.transaction(doc,'Vector Sketch'):
+def save(doc,data,plane='XY',support=None,edit=None,batch=False):
+    with (nullcontext() if batch else M.transaction(doc,'Vector Sketch')):
         o=edit
         if o is None:
             o=doc.addObject('Part::FeaturePython','VectorSketch')
@@ -162,9 +166,9 @@ def save(doc,data,plane='XY',support=None,edit=None):
         o.VectorData=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))
     return o
 
-def apply(s,cut,depth,through=False,edit=None,largest=False):
+def apply(s,cut,depth,through=False,edit=None,largest=False,batch=False):
     d=s.Document
-    with M.transaction(d,'Vector Cut' if cut else 'Vector Extrude'):
+    with (nullcontext() if batch else M.transaction(d,'Vector Cut' if cut else 'Vector Extrude')):
         o=edit
         if not o:
             o=d.addObject('Part::FeaturePython','VectorCut' if cut else 'VectorExtrude')

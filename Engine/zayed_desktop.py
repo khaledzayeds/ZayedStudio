@@ -228,6 +228,8 @@ class Studio(W.QMainWindow,ExportActions):
             add('STEP',lambda:self.export('STEP'))
         if i==6:
             import joint_preview
+            import panel_import_ui
+            add('Panels from drawing/ألواح من رسم',lambda:panel_import_ui.show(self))
             add('Insert part/إدراج قطعة',lambda:CP.load(self))
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
