@@ -1,4 +1,16 @@
-# Zayed Studio · Desktop 0.30
+# Zayed Studio · Desktop 0.31
+
+## Assembly → Drive joint
+
+Open [Drive31.FCStd](Tests/Drive31.FCStd) or make a pair using **Mate faces** or **Concentric**. Select its mate in the tree. Choose **Drive joint** in Assembly or in the inspector. The original mate is also the editable joint, so old projects need no conversion.
+
+1. Choose **Cylindrical** (spin and slide), **Revolute** (spin only) or **Slider** (slide only). Planar mates slide along the fixed face normal. Concentric mates use the cylinder axis.
+2. Set Min and Max. Drag the sliders or type absolute values in degrees and mm. A disabled axis stays at its saved value. If a limit excludes the current value, correct the range or position before applying.
+3. Watch the moving branch. A conflict at the displayed position blocks Apply. Cancel discards the preview. Apply stores the mode, limits and position on the selected mate in one undo step. Save the project normally.
+
+The native solver drives one joint at a time. Parts mounted downstream follow rigidly. The solver document is temporary. The saved project retains Zayed mate properties, not an editable FreeCAD Assembly tree. Drive checks moving solids against the visible stationary solids at sampled positions only. It does not check the swept path, hidden obstacles, forces or closed kinematic loops. See [test scope](Tests/Drive31.md).
+
+حدّد علاقة التجميع من الشجرة واضغط **تحريك المفصل**. حدّد نوع الحركة والحدود واسحب المؤشر أو اكتب قيمة دقيقة. **تطبيق** بيحفظ الوضع والحدود على نفس العلاقة، وبعدها احفظ المشروع. الفحص للوضع المعروض بس. **معاينة الحركة** القديمة لسه متاحة للتجارب المؤقتة.
 
 ## Assembly → Joint preview (experimental)
 

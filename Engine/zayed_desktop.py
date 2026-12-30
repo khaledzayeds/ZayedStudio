@@ -25,7 +25,7 @@ import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet a
 from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
 import vector_sketch as VS, vector_ui as VUI
-import face_mate as FM, mate_ui
+import face_mate as FM, mate_ui, drive_ui
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
@@ -227,6 +227,7 @@ class Studio(W.QMainWindow,ExportActions):
             import joint_preview
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
+            add('Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
             add('Joint preview/معاينة الحركة',lambda:joint_preview.show(self))
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
             add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
@@ -394,6 +395,10 @@ class Studio(W.QMainWindow,ExportActions):
             if not FM.axial(o):f.addWidget(title('U %.2f   V %.2f mm'%tuple(FM.params(o)[:2])))
             f.addWidget(title(self.t('Axial offset/إزاحة محورية' if FM.axial(o) else 'Gap/فاصل')+' %.2f mm   %.2f°'%(o.Gap,o.Twist)))
             self.button(f,'Edit mate/تعديل التركيب',lambda:mate_ui.open_editor(self,o),'action')
+            if getattr(o,'DriveType',''):
+                low,high,start,end=o.DriveLimits
+                f.addWidget(title(f'{o.DriveType} · {low:g}…{high:g}° · {start:g}…{end:g} mm'))
+            self.button(f,'Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
         elif BP.ours(o):
             f.addWidget(title(self.t(PU.LABELS[o.PatternKind])))
             f.addWidget(W.QLabel(self.t('Solids/مجسمات')+'   × '+str(len(o.Shape.Solids))))

@@ -84,6 +84,9 @@ def apply(base,part,values,edit=None,concentric=False,flip=False):
     mobile,b=part
     doc=fixed.Document
     if edit:
+        if getattr(edit,'DriveType',''):
+            from joint_drive import validate
+            validate(edit,edit.DriveType,edit.DriveLimits,values[3],values[2])
         if axial(edit)!=concentric:raise ValueError('Check mate type')
         if [x[0] for x in links(edit)]!=[fixed,mobile]:raise ValueError('Check mate sources')
     elif ours(mobile) or any(ours(x) and (x.MatePart[0]==mobile or x.MateBase[0]==mobile or x.MatePart[0]==fixed) for x in doc.Objects):
