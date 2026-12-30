@@ -24,6 +24,12 @@ class Layout(W.QDialog):
             self.values.append(field)
             row.addWidget(field)
         self.turn=W.QCheckBox(t('Allow 90°/تدوير ٩٠°'))
+        self.kerf=w.spin(0,0)
+        self.kerf.setSuffix(' mm')
+        self.kerf.setSingleStep(.01)
+        self.kerf.valueChanged.connect(self.invalidate)
+        row.addWidget(W.QLabel(t('Kerf/عرض القطع')))
+        row.addWidget(self.kerf)
         self.turn.setChecked(True)
         row.addWidget(self.turn)
         self.scene=W.QGraphicsScene(self)
@@ -47,14 +53,15 @@ class Layout(W.QDialog):
         self.scene.clear()
         self.placed=[]
         for b in self.outputs:b.setEnabled(False)
-        self.info.setText(self.w.t('Visible solids · through cuts only · nominal size without kerf/الأجسام الظاهرة · قطع نافذ فقط · دون تعويض الليزر'))
+        self.info.setText(self.w.t('Visible solids · through cuts only · set kerf to zero for external compensation/الأجسام الظاهرة · قطع نافذ فقط · اختار صفر للتعويض الخارجي'))
 
     def arrange(self):
         self.invalidate()
         width,height,t,gap=[f.value() for f in self.values]
         try:
-            if not self.cached or self.cached[0]!=t:
-                self.cached=t,F.extract(self.w.visible_objects(self.w.d),t)
+            key=t,self.kerf.value()
+            if not self.cached or self.cached[0]!=key:
+                self.cached=key,F.extract(self.w.visible_objects(self.w.d),*key)
             self.placed=L.pack(self.cached[1],width,height,gap,self.turn.isChecked())
             self.scene.setSceneRect(0,0,width,height)
             self.scene.addRect(0,0,width,height,G.QPen(G.QColor('#748996'),0),G.QBrush(G.QColor('#15222c')))
@@ -69,7 +76,7 @@ class Layout(W.QDialog):
                 item.setToolTip(name)
             self.view.fitInView(self.scene.sceneRect(),C.Qt.KeepAspectRatio)
             self.info.setText(self.w.t('Parts/قطع')+f'  {len(self.placed)}   ·   '+self.w.t('Contours/مسارات')+
-                              f'  {sum(len(p[1]) for p in self.placed)}   ·   '+self.w.t('No kerf compensation/بدون تعويض عرض القطع'))
+                              f'  {sum(len(p[1]) for p in self.placed)}   ·   '+self.w.t('Kerf/عرض القطع')+f' {key[1]:g} mm')
             for b in self.outputs:b.setEnabled(True)
         except Exception as exc:
             self.info.setText(str(exc))

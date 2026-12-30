@@ -12,21 +12,87 @@ SIZES={'Fillet':'Radius/نصف القطر','Chamfer':'Equal distance/مسافة 
 LABELS.update(Shell='Shell/تفريغ',Draft='Draft/إمالة')
 SIZES.update(Shell='Wall thickness/سُمك الجدار',Draft='Angle/زاوية الميل')
 
-class Editor(W.QWidget):
-    def __init__(self,w,kind,src,edit):
+class SplitEditor(W.QWidget):
+    def __init__(self,w):
         super().__init__(w.tools)
-        self.w,self.kind,self.src,self.edit=w,kind,src,edit
+        self.w=w
         self.input=w.v
         self.mark=None
         self.ready=False
-        self.faces=kind in F.KINDS
-        self.edges=src.Shape.Faces if self.faces else src.Shape.Edges
-        self.selected=list(edit.Base[1]) if edit else []
         self.hideList=[x for x in (w.head.parentWidget(),w.tabs.parentWidget(),w.actions.parentWidget(),w.views.parentWidget(),w.tree,w.meta,w.treeTitle,w.inspector) if not x.isHidden()]
         self.oldTools=w.tools.isHidden()
         self.shortcuts=[s for s in w.findChildren(G.QShortcut) if s.isEnabled()]
         self.escape=G.QShortcut(G.QKeySequence('Esc'),self)
         self.escape.activated.connect(self.reject)
+        self.result=vtkRenderer()
+        from wood_view import light_studio
+        light_studio(self.result)
+        self.result.SetBackground(*w.v.r.GetBackground())
+        self.result.SetBackground2(*w.v.r.GetBackground2())
+        self.result.GradientBackgroundOn()
+        self.result.SetViewport(.5,0,1,1)
+        self.result.SetActiveCamera(w.v.cam)
+        self.result.InteractiveOff()
+        self.timer=C.QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.preview)
+    def sources(self):
+        return [self.src]
+    def start(self):
+        w=self.w
+        w.edgeEditor=self
+        for x in self.hideList:x.hide()
+        for s in self.shortcuts:s.setEnabled(False)
+        w.tools.show()
+        w.tools.layout().addWidget(self)
+        self.show()
+        v=w.v
+        v.rebuild(self.sources())
+        for a in [v.grid]+v.axes:a.VisibilityOff()
+        v.r.SetViewport(0,0,.5,1)
+        v.GetRenderWindow().AddRenderer(self.result)
+        if hasattr(self,"hint"):w.statusBar().showMessage(self.hint)
+        elif self.faces:w.statusBar().showMessage(w.t('Left • choose faces   |   Right • preview   |   Esc • cancel/الشمال لاختيار الأوجه    •    اليمين للمعاينة    •    Esc للإلغاء'))
+        else:w.statusBar().showMessage(w.t('LEFT   •   Pick edges                    RIGHT   •   Live preview                    Esc   •   Cancel/الشمال لاختيار الحواف    •    اليمين للمعاينة    •    اسحب للدوران    •    Esc للإلغاء'))
+        self.ready=True
+        C.QTimer.singleShot(0,self.initial)
+    def initial(self):
+        if self.ready:
+            self.fit('iso')
+            self.queue()
+    def fit(self,key):
+        self.input.view(key)
+        self.input.cam.SetParallelScale(self.input.cam.GetParallelScale()*1.23)
+        self.input.draw()
+    def reject(self):
+        self.finish(None)
+    def finish(self,obj):
+        if not self.ready:return
+        self.ready=False
+        self.timer.stop()
+        w=self.w
+        w.edgeEditor=None
+        w.v.GetRenderWindow().RemoveRenderer(self.result)
+        w.v.r.SetViewport(0,0,1,1)
+        self.hide()
+        self.deleteLater()
+        for x in self.hideList:x.show()
+        self.escape.setEnabled(False)
+        for s in w.findChildren(G.QShortcut):
+            if s in self.shortcuts:s.setEnabled(True)
+        if self.oldTools:w.tools.hide()
+        w.statusBar().clearMessage()
+        if obj:w.changed(obj)
+        else:w.refresh()
+        w.v.view('iso')
+
+class Editor(SplitEditor):
+    def __init__(self,w,kind,src,edit):
+        super().__init__(w)
+        self.w,self.kind,self.src,self.edit=w,kind,src,edit
+        self.faces=kind in F.KINDS
+        self.edges=src.Shape.Faces if self.faces else src.Shape.Edges
+        self.selected=list(edit.Base[1]) if edit else []
         side=W.QVBoxLayout(self)
         title=W.QLabel(w.t(LABELS[kind])+'   ·   '+src.Label)
         title.setWordWrap(True)
@@ -80,64 +146,9 @@ class Editor(W.QWidget):
         self.apply=w.button(side,'Apply/تطبيق',self.commit,'action')
         self.apply.setEnabled(False)
         self.cancel=w.button(side,'Cancel/إلغاء',self.reject)
-        self.timer=C.QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.preview)
         self.options.itemChanged.connect(self.queue)
         self.amount.valueChanged.connect(self.queue)
         self.result=vtkRenderer()
-        from wood_view import light_studio
-        light_studio(self.result)
-        self.result.SetBackground(*w.v.r.GetBackground())
-        self.result.SetBackground2(*w.v.r.GetBackground2())
-        self.result.GradientBackgroundOn()
-        self.result.SetViewport(.5,0,1,1)
-        self.result.SetActiveCamera(w.v.cam)
-        self.result.InteractiveOff()
-    def start(self):
-        w=self.w
-        w.edgeEditor=self
-        for x in self.hideList:x.hide()
-        for s in self.shortcuts:s.setEnabled(False)
-        w.tools.show()
-        w.tools.layout().addWidget(self)
-        self.show()
-        v=w.v
-        v.rebuild([self.src])
-        for a in [v.grid]+v.axes:a.VisibilityOff()
-        v.r.SetViewport(0,0,.5,1)
-        v.GetRenderWindow().AddRenderer(self.result)
-        if self.faces:w.statusBar().showMessage(w.t('Left • choose faces   |   Right • preview   |   Esc • cancel/الشمال لاختيار الأوجه    •    اليمين للمعاينة    •    Esc للإلغاء'))
-        else:w.statusBar().showMessage(w.t('LEFT   •   Pick edges                    RIGHT   •   Live preview                    Esc   •   Cancel/الشمال لاختيار الحواف    •    اليمين للمعاينة    •    اسحب للدوران    •    Esc للإلغاء'))
-        self.ready=True
-        C.QTimer.singleShot(0,self.initial)
-    def initial(self):
-        if self.ready:
-            self.fit('iso')
-            self.queue()
-    def fit(self,key):
-        self.input.view(key)
-        self.input.cam.SetParallelScale(self.input.cam.GetParallelScale()*1.23)
-        self.input.draw()
-    def reject(self):
-        self.finish(None)
-    def finish(self,obj):
-        if not self.ready:return
-        self.ready=False
-        self.timer.stop()
-        w=self.w
-        w.edgeEditor=None
-        w.v.GetRenderWindow().RemoveRenderer(self.result)
-        w.v.r.SetViewport(0,0,1,1)
-        self.hide()
-        self.deleteLater()
-        for x in self.hideList:x.show()
-        for s in self.shortcuts:s.setEnabled(True)
-        if self.oldTools:w.tools.hide()
-        w.statusBar().clearMessage()
-        if obj:w.changed(obj)
-        else:w.refresh()
-        w.v.view('iso')
     def pick(self,name,point):
         if not name:return
         vertex=Part.Vertex(A.Vector(*point))

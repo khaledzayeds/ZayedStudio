@@ -95,6 +95,7 @@ PATHS={
 'Linked copy':'M2 2H15V8H8V15H2ZM10 10H22V22H10Z',
 'Link dimensions':'M2 7H22M2 4V10M22 4V10M6 15H18M6 19H18',
 'Insert part':'M2 4H11L14 7H22V20H2ZM12 9V17M8 13H16',
+'Smart Joinery':'M2 2H22V9H16V14H9V9H2ZM2 12H6V17H19V12H22V22H2Z',
 'Fit slot':'M2 8H8V15H16V8H22V21H2ZM10 1H14V12H10Z',
 'Prepare for laser':'M1 3H23V21H1ZM4 6H11V18H4ZM14 6H20V11H14ZM14 14H20V18H14Z',
 'Panels from drawing':'M1 5L8 2L15 5L8 8ZM1 5V16L8 20L15 16V5M8 8V20M18 8H23M18 12H23M18 16H23',
@@ -176,7 +177,7 @@ GROUPS=[
  [('Surfaces/أسطح','')],
  [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF|Prepare for laser')],
  [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF|Prepare for laser')],
- [('Build/تجميع','Insert part|Panels from drawing|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
+ [('Build/تجميع','Insert part|Smart Joinery|Panels from drawing|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
  [('Bodies/أجسام','New body|Linked copy|Link dimensions|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Fit slot|Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
 SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
        'Rectangle':'Rect/مستطيل','Artwork':'Artwork/زخرفة','Move • Rotate':'Move/تحريك','Wood Base':'Board/لوح',
@@ -222,7 +223,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.35')
+    logo.setToolTip('Zayed Studio  ·  0.36')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

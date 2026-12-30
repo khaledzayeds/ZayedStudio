@@ -1,0 +1,204 @@
+"""Associative tab and slot. Dimensions are nominal mm, clearance is total."""
+import math
+import FreeCAD as A
+import Part
+import model as M
+
+EPS=1e-6
+DEFAULTS=dict(Count=3,Width=10.,Depth=0.,StartMargin=0.,EndMargin=0.,
+              Clearance=0.,ToolDiameter=0.,Reverse=False,Suppressed=False,
+              Fastener=0,Bore=3.2,NutWidth=5.7,NutDepth=2.6)
+FITS={'Nominal':0.,'Loose':.2,'Press':-.05}
+
+def require(condition,message):
+    if not condition:raise ValueError(message)
+
+def ours(o):
+    return isinstance(getattr(o,'Proxy',None),(Joint,Result))
+
+def master(o):
+    return getattr(o,'JointSource',o)
+
+def refs(o):
+    return [(x[0],x[1][0]) for x in (o.TabEdge,o.SlotFace)]
+
+def settings(o):
+    return {k:getattr(o,k) for k in DEFAULTS}
+
+def planar(face):
+    return isinstance(face.Surface,Part.Plane)
+
+def straight(edge):
+    return isinstance(edge.Curve,Part.Line)
+
+def frame(edge,contact,z,side):
+    """Map distance on the tab centreline and transverse offset to the end face."""
+    if straight(edge):
+        p,q=edge.valueAt(edge.FirstParameter),edge.valueAt(edge.LastParameter)
+        x=(q-p)/edge.Length
+        y=z.cross(x)
+        if (contact.CenterOfMass-p).dot(y)<0:y=-y
+        t=max((v.Point-p).dot(y) for v in contact.Vertexes)
+        require(t>EPS and t<=edge.Length,'Select a long edge • اختار الضلع الطويل')
+        normal=side.normalAt(0,0)
+        require(planar(side) and abs(normal.dot(y))>.1,'Select straight panel stock')
+        slope=-normal.dot(z)/normal.dot(y)
+        def block(a,b,c,d,h,shift=0.):
+            points=[p+x*u+y*v for u,v in ((a,c),(b,c),(b,d),(a,d))]
+            return Part.Face(Part.makePolygon(points+[points[0]])).extrude(z*h+y*shift)
+        return edge.Length,t,block,slope,(p,x,y)
+    require(isinstance(edge.Curve,Part.Circle),'Straight or circular edge required')
+    center=edge.Curve.Center
+    radii={round(e.Curve.Radius,8) for e in contact.Edges
+        if isinstance(e.Curve,Part.Circle) and (e.Curve.Center-center).Length<EPS}
+    require(len(radii)==2,'Select an annular end • اختار طرف حلقي')
+    r,R=sorted(radii)
+    mid=(r+R)/2
+    x=(edge.valueAt(edge.FirstParameter)-center)/edge.Curve.Radius
+    y=edge.tangentAt(edge.FirstParameter)
+    if y.dot(edge.valueAt(edge.FirstParameter+.001)-center)<0:y=-y
+    def sector(a,b,c,d,h,shift=0.):
+        require(r+c>EPS and (b-a)/mid<2*math.pi-EPS,'Invalid arc span')
+        def pt(u,v):
+            return center+(x*math.cos(u/mid)+y*math.sin(u/mid))*(r+v)
+        def arc(u,v,w):
+            return Part.Arc(pt(u,w),pt((u+v)/2,w),pt(v,w)).toShape()
+        wire=Part.Wire([arc(a,b,c),Part.makeLine(pt(b,c),pt(b,d)),
+                         arc(b,a,d),Part.makeLine(pt(a,d),pt(a,c))])
+        return Part.Face(wire).extrude(z*h)
+    return mid*(edge.LastParameter-edge.FirstParameter),R-r,sector,0.,None
+
+def wedge(axes,z,u,t,h,gap):
+    """Tapered key passes across a projecting tenon, its flat edge bears on the plate."""
+    p,x,y=axes
+    origin=p+x*(u-t/2)+z*h
+    points=[origin+y*(a*t)+z*(b*t) for a,b in ((-2,0),(3,0),(3,1.05),(-2,1.8))]
+    return Part.Face(Part.makePolygon(points+[points[0]])).extrude(x*t)
+
+def captive(axes,z,block,mid,t,h,pitch,width,params):
+    p,x,y=axes
+    bore,nut,depth=(params[k] for k in ('Bore','NutWidth','NutDepth'))
+    require(0<bore<nut<pitch-width and depth>0 and bore+width+max(0,params['Clearance'])<pitch,
+            'Leave space between tabs for the nut • سيب مسافة للصامولة')
+    shaft=block(mid-bore/2,mid+bore/2,0,t,-(2*t+depth))
+    pocket=block(mid-nut/2,mid+nut/2,0,t,-depth)
+    pocket.translate(-z*t)
+    return shaft.fuse(pocket).removeSplitter(),Part.makeCylinder(bore/2,h,p+x*mid+y*(t/2),z)
+
+def build(tab,slot,params):
+    donor,key=tab
+    base,facekey=slot
+    a,b=donor.Shape,base.Shape
+    require(donor!=base and all(len(s.Solids)==1 and s.isValid() for s in (a,b)),
+            'Select two separate solids • اختار جسمين منفصلين')
+    if params['Suppressed']:return a.Solids[0],b.Solids[0]
+    edge=a.getElement(key)
+    face=b.getElement(facekey)
+    require(planar(face),'Select a flat receiver • اختار وجه مستوٍ')
+    z=-face.normalAt(0,0)
+    contact=next((f for f in a.ancestorsOfType(edge,Part.Face)
+                  if planar(f) and f.normalAt(0,0).dot(z)>1-EPS),None)
+    require(contact and abs((edge.CenterOfMass-face.CenterOfMass).dot(z))<EPS,
+            'Seat the edge on the face first • طابق الحافة مع الوجه الأول')
+    require(a.common(b).Volume<EPS,'Bodies overlap • الأجسام متداخلة')
+    side=next(f for f in a.ancestorsOfType(edge,Part.Face) if not f.isSame(contact))
+    length,t,block,slope,axes=frame(edge,contact,z,side)
+    depths=[(f.CenterOfMass-face.CenterOfMass).dot(z) for f in b.Faces
+            if planar(f) and f.normalAt(0,0).dot(z)>1-EPS]
+    stock=max(depths,default=0.)
+    n,w,h=params['Count'],params['Width'],params['Depth'] or stock
+    gap,diam=params['Clearance'],params['ToolDiameter']
+    start,end=params['StartMargin'],params['EndMargin']
+    if params['Reverse']:start,end=end,start
+    require(1<=n<=100 and min(start,end,diam)>=0 and min(w,h,t+gap,w+gap)>EPS
+            and h<=stock+EPS,'Check width, depth and fit • راجع عرض وعمق اللسان والخلوص')
+    pitch=(length-start-end)/n
+    require(pitch>w+max(0,gap)+diam+EPS,'Reduce count or width • قلل العدد أو العرض')
+    require(not diam or (straight(edge) and diam<=min(w+gap,t+gap)),
+            'Use a smaller cutter on straight tabs only')
+    mode=params['Fastener']
+    if mode:
+        require(axes and abs(slope)<EPS and stock==h and not diam,
+                'Fasteners need straight square stock, through depth and no relief')
+        require(mode==1 and n%2==0 or mode==2 and w>t+max(0,gap) and gap>=0,
+                'Nut: even tab count. Wedge: width above stock, nonnegative gap.')
+    shift=slope*h
+    tabs,slots,keys=[],[],[]
+    for i in range(n):
+        u=start+pitch*(i+.5)
+        left,right=u-w/2,u+w/2
+        tongue=block(left,right,0,t,h,shift)
+        footprint=next(f for f in tongue.Faces if planar(f) and
+                       abs((f.CenterOfMass-face.CenterOfMass).dot(z))<EPS and
+                       abs(f.normalAt(0,0).dot(z))>1-EPS)
+        require(abs(footprint.common(contact).Area-footprint.Area)<EPS,
+                'Tab off edge • اللسان خارج منطقة التلامس')
+        tabs.append(tongue)
+        tool=block(left-gap/2,right+gap/2,min(0,shift)-gap/2,t+max(0,shift)+gap/2,h)
+        if diam:
+            corners=[v.Point for v in tool.Vertexes if abs((v.Point-face.CenterOfMass).dot(z))<EPS]
+            relief=[Part.makeCylinder(diam/2,h,p,z) for p in corners]
+            tool=tool.multiFuse(relief).removeSplitter()
+        slots.append(tool)
+    add=Part.makeCompound(tabs)
+    if mode==1:
+        shaft,bore=captive(axes,z,block,start+n*pitch/2,t,h,pitch,w,params)
+        require(abs(a.common(shaft).Volume-shaft.Volume)<EPS,'Nut pocket outside stock')
+        a=a.cut(shaft)
+        slots.append(bore)
+    cut=Part.makeCompound(slots)
+    require(abs(b.common(add).Volume-add.Volume)<EPS,'Tab outside receiver • اللسان خارج اللوح')
+    if mode==2:
+        projections=[]
+        for i in range(n):
+            u=start+pitch*(i+.5)
+            window=block(u-(t+gap)/2,u+(t+gap)/2,0,t,1.5*t)
+            window.translate(z*h)
+            projections.append(block(u-w/2,u+w/2,0,t,h+2.5*t).cut(window))
+            keys.append(wedge(axes,z,u,t,h,gap))
+        add=Part.makeCompound(projections)
+        require(abs(b.common(add).Volume-sum(s.Volume for s in tabs))<EPS,
+                'Wedges require a free back face')
+    out=a.fuse(add).removeSplitter(),b.cut(cut).removeSplitter()
+    for shape in out:
+        require(len(shape.Solids)==1 and shape.isValid(),'Disconnected joint • الوصلة فصلت قطعة')
+    require(abs(b.Volume-out[1].Volume-cut.Volume)<EPS,'Slot crosses boundary or opening • الفتحة خارج اللوح أو متداخلة')
+    if keys:
+        require(all(k.isValid() and all(k.common(s).Volume<EPS for s in out) for k in keys),
+                'Key collision • تداخل المفتاح')
+    return tuple(s.Solids[0] for s in out)+tuple(keys)
+
+class Joint:
+    def execute(self,o):
+        o.Shape=Part.makeCompound(build(*refs(o),settings(o)))
+
+class Result:
+    def execute(self,o):
+        solids=o.JointSource.Shape.Solids
+        if o.Side==2:
+            o.Shape=Part.makeCompound(solids[2:]) if len(solids)>2 else Part.Shape()
+        else:o.Shape=solids[o.Side]
+
+def apply(tab,slot,params,edit=None):
+    d=tab[0].Document
+    with M.transaction(d,'Smart Joinery'):
+        o=edit or d.addObject('Part::FeaturePython','SmartJoint')
+        if not edit:
+            o.Proxy=Joint()
+            o.Visibility=False
+            for k in ('TabEdge','SlotFace'):o.addProperty('App::PropertyLinkSub',k,'Sources')
+            for k,v in DEFAULTS.items():
+                typ={int:'Integer',float:'Float',bool:'Bool'}[type(v)]
+                o.addProperty('App::Property'+typ,k,'Joint')
+            labels=['TabResult','SlotResult']
+            if params.get('Fastener')==2:labels.append('WedgeKeys')
+            for i,label in enumerate(labels):
+                obj=d.addObject('Part::FeaturePython',label)
+                obj.addProperty('App::PropertyLink','JointSource','Sources').JointSource=o
+                obj.addProperty('App::PropertyInteger','Side','Sources').Side=i
+                obj.Proxy=Result()
+        if edit:
+            require((o.Fastener==2)==(params.get('Fastener',o.Fastener)==2),'Create a new joint to change key ownership')
+        o.TabEdge,o.SlotFace=tab,slot
+        for k,v in params.items():setattr(o,k,v)
+    return o

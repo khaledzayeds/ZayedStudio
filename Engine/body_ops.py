@@ -10,6 +10,12 @@ def operands(d):
     used={x.Name for o in d.Objects if o.TypeId in M.BOOL
           for x in ((o.Base,) if getattr(o,'KeepTool',False) else (o.Base,o.Tool)) if x}
     for o in d.Objects:
+        if hasattr(o,'TabEdge'):
+            for ref in (o.TabEdge,o.SlotFace):
+                if ref:
+                    used.add(ref[0].Name)
+                    parent=M.owner(ref[0])
+                    if parent:used.add(parent.Name)
         if getattr(o,'MatePart',None):
             mobile=o.MatePart[0]
             used.add(mobile.Name)
@@ -20,7 +26,7 @@ def operands(d):
 def available(d):
     used=operands(d)
     return [o for o in d.Objects if (o.TypeId in (M.BODY,)+M.BOOL or P.ours(o)
-            or getattr(o,'InsertedSolid',False) or (getattr(o,'VectorProfile',None) and o.Visibility))
+            or hasattr(o,'JointSource') or getattr(o,'InsertedSolid',False) or (getattr(o,'VectorProfile',None) and o.Visibility))
             and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
 
 def new(d):

@@ -16,6 +16,7 @@ import direct_edit as E
 from dynamic_input import Input
 import body_pattern as BP, pattern_ui as PU
 import edge_ui as EU, body_ops as BO, body_ui as BU2
+import smart_joint as SJ, joint_ui
 import assembly as J, assembly_ui as JU
 import hinge_ui as HU, living_hinge as H
 import wood, wood_bend as WB, bend_ui as BU
@@ -46,6 +47,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
+    if SJ.ours(o):return True
     if FM.ours(o):return True
     if ART.ours(o) or VS.sketch(o) or VS.feature(o):return True
     return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
@@ -54,7 +56,8 @@ def visible(d):
     used.update(BO.operands(d))
     for body in M.bodies(d):
         if body.Name in used:used.update(k.Name for k in body.Group)
-    return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
+    return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility
+            and not hasattr(o,'TabEdge') and o.Name not in used and not (SJ.ours(o) and o.Shape.isNull())]
 from export_ui import ExportActions
 class Studio(W.QMainWindow,ExportActions):
     visible_objects=staticmethod(visible)
@@ -231,6 +234,7 @@ class Studio(W.QMainWindow,ExportActions):
             import panel_import_ui
             add('Panels from drawing/ألواح من رسم',lambda:panel_import_ui.show(self))
             add('Insert part/إدراج قطعة',lambda:CP.load(self))
+            add('Smart Joinery/تعشيق ذكي',lambda:joint_ui.open_editor(self,visible(self.d)))
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
             add('Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
@@ -320,6 +324,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.d.recompute()
         objects=[o for o in self.d.Objects if working(o)]
         owners={o.Name:b.Name for b in M.bodies(self.d) for o in b.Group}
+        owners.update({o.Name:o.JointSource.Name for o in objects if getattr(o,'JointSource',None)})
         self.v.rebuild(visible(self.d),fit)
         self.tree.clear();self.nodes={}
         for o in objects:
@@ -399,6 +404,12 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title(self.t('Active body/الجسم النشط')))
             self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
             self.button(f,'Bodies/أجسام',lambda:self.ribbon(7))
+        elif SJ.ours(o):
+            joint=SJ.master(o)
+            for src,key in SJ.refs(joint):f.addWidget(title(src.Label+' · '+key))
+            f.addWidget(title(f'{joint.Count} × {joint.Width:g} mm   Δ {joint.Clearance:g} mm'))
+            if joint.Suppressed:f.addWidget(title(self.t('Suppressed/متوقف')))
+            self.button(f,'Edit joint/تعديل الوصلة',lambda:joint_ui.open_editor(self,[],joint),'action')
         elif FM.ours(o):
             for obj,sub in FM.links(o):
                 f.addWidget(title(obj.Label+' · '+sub))
@@ -615,6 +626,7 @@ class Studio(W.QMainWindow,ExportActions):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):
         s=self.item()
+        if SJ.ours(s):return joint_ui.open_editor(self,[],SJ.master(s))
         if FM.ours(s):return mate_ui.open_editor(self,s)
         if VS.sketch(s):return VUI.editor(self,s)
         if VS.feature(s):return VUI.solid(self,s.VectorProfile,s.VectorCut,s)
@@ -716,7 +728,9 @@ class Studio(W.QMainWindow,ExportActions):
         n=self.tree.currentItem()
         if not n:return
         o=self.d.getObject(n.data(0,Q.UserRole))
+        if SJ.ours(o):o=SJ.master(o)
         def supported(f):
+            if SJ.ours(f):return True
             if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True
             if FM.ours(f):return True
             if ART.ours(f) or VS.sketch(f) or VS.feature(f):return True
