@@ -1,4 +1,4 @@
-"""Standalone Qt + VTK application. No FreeCADGui, workbench or macros."""
+"""Standalone Qt + VTK application. No FreeCAD window, workbench or macros."""
 import sys,traceback,math
 from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
@@ -224,8 +224,10 @@ class Studio(W.QMainWindow,ExportActions):
             for op,label in BU2.LABELS.items():add(label,lambda k=op:BU2.combine(self,k))
             add('STEP',lambda:self.export('STEP'))
         if i==6:
+            import joint_preview
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
+            add('Joint preview/معاينة الحركة',lambda:joint_preview.show(self))
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
             add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
             add('Add panel/إضافة لوح',lambda:JU.edit(self))

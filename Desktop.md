@@ -1,4 +1,14 @@
-# Zayed Studio · Desktop 0.29
+# Zayed Studio · Desktop 0.30
+
+## Assembly → Joint preview (experimental)
+
+Finish any active sketch. Open **Assembly → Joint preview** and choose **Wheel** (spin and slide), **Hinge** (spin) or **Drawer** (slide). Move the enabled sliders to try different poses. Values are relative to the starting pose. Close the dialog to return to your model.
+
+To try your own pair, select a **Concentric** or **Mate faces** feature in the tree first. The preview isolates the pair. Concentric uses the fixed cylinder axis. Mate faces tries sliding along the fixed face normal. The demo ranges are in degrees and mm and are independent of real travel limits. The preview does not test collisions or move downstream parts. It adds no persistent joint to the project.
+
+من تبويب التجميع افتح **معاينة الحركة** واختار عجلة أو مفصلة أو درج. لتجربة قطعتين من مشروعك، حدّد علاقة التجميع من الشجرة قبل فتح الأداة. الإغلاق بيرجعك للوضع الأصلي. المعاينة مؤقتة ومفيهاش فحص تصادم أو حدود مشوار فعلية.
+
+See [solver trials](Tests/Motion30.md) for runtime requirements and test scope.
 
 ## Assembly → Concentric
 
