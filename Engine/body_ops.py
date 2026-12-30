@@ -7,14 +7,15 @@ import body_pattern as P
 OPS={'Union':'Part::Fuse','Subtract':'Part::Cut','Intersect':'Part::Common'}
 
 def operands(d):
-    used={x.Name for o in d.Objects if o.TypeId in M.BOOL for x in (o.Base,o.Tool) if x}
+    used={x.Name for o in d.Objects if o.TypeId in M.BOOL
+          for x in ((o.Base,) if getattr(o,'KeepTool',False) else (o.Base,o.Tool)) if x}
     for o in d.Objects:
         if getattr(o,'MatePart',None):
             mobile=o.MatePart[0]
             used.add(mobile.Name)
             body=M.owner(mobile)
             if body:used.add(body.Name)
-    return used|{o.Source.Name for o in d.Objects if P.ours(o) and o.Source}
+    return used|{o.Source.Name for o in d.Objects if P.ours(o) and o.PatternKind!='Instance' and o.Source}
 
 def available(d):
     used=operands(d)
@@ -32,6 +33,7 @@ def new(d):
     return b
 
 def preview(op,a,b):
+    if op=='Slot':op='Subtract'
     if not a or not b or a==b:raise ValueError('Select two different bodies • اختار جسمين مختلفين')
     x,y=a.Shape,b.Shape
     shape={'Union':x.fuse,'Subtract':x.cut,'Intersect':x.common}[op](y)
@@ -46,13 +48,18 @@ def combine(op,a,b):
     if a not in available(d) or b not in available(d):raise ValueError('Select available bodies • اختار جسمين متاحين')
     expected=preview(op,a,b)
     with M.transaction(d,op):
-        obj=d.addObject(OPS[op],op)
+        obj=d.addObject(OPS['Subtract' if op=='Slot' else op],op)
+        if op=='Slot':
+            obj.addProperty('App::PropertyBool','KeepTool','Joint')
+            obj.KeepTool=True
+            obj.Label='Slot · '+a.Label+' ← '+b.Label
         obj.Base=a
         obj.Tool=b
         obj.Refine=True
         d.recompute()
         if obj.Shape.isNull() or abs(obj.Shape.Volume-expected.Volume)>max(.0001,expected.Volume*1e-7):
             raise ValueError('Invalid boolean • العملية غير صالحة')
-        a.Visibility=b.Visibility=False
+        a.Visibility=False
+        if op!='Slot':b.Visibility=False
         obj.Visibility=True
     return obj

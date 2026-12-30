@@ -168,10 +168,10 @@ GROUPS=[
  [('Sketch/رسم','Line|Arc|Spline|Bezier|Rectangle|Circle'),('Modify/تعديل','Modify|Trim|Mirror|Offset'),('Pattern/تكرار','Linear Pattern|Circular Pattern'),('Constrain/قيود','Smart Dimension|Relations|Snap|Gap|Angle|Parallel|Tangent'),('Import/استيراد','Import Vector|Artwork'),('Session/جلسة','Back|Cancel|Finish|Extrude')],
  [('3D curves/منحنيات مجسمة','')],
  [('Surfaces/أسطح','')],
- [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF')],
- [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF')],
+ [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF|Prepare for laser')],
+ [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF|Prepare for laser')],
  [('Build/تجميع','Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
- [('Bodies/أجسام','New body|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
+ [('Bodies/أجسام','New body|Linked copy|Link dimensions|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Fit slot|Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
 SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
        'Rectangle':'Rect/مستطيل','Artwork':'Artwork/زخرفة','Move • Rotate':'Move/تحريك','Wood Base':'Board/لوح',
        'Linear pattern':'Linear/خطي','Circular pattern':'Circular/دائري','New assembly':'New/جديد','Blender .blend':'Blender'}
@@ -216,7 +216,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.32')
+    logo.setToolTip('Zayed Studio  ·  0.33')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

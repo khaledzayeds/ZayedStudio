@@ -1,4 +1,14 @@
-# Zayed Studio · Desktop 0.32
+# Zayed Studio · Desktop 0.33
+
+## Linked design and flat stock
+
+Use **Bodies → Link dimensions** to drive a length or a linear sketch constraint from a different feature. Choose the driven field, then the driver. The equation is driver × factor + offset in mm. To return to local editing choose the driven field and **Unlink**. Recompute and undo use the project's native expressions.
+
+Use **Bodies → Linked copy** for a new tree entry with its own translation and rotation. The source remains visible. Adjust the placement with **Edit operation** in the inspector. For a fit, position the mating tab so it intersects the plate. In **Bodies → Fit slot**, choose the plate as target and the tab as tool. The overlap cuts the target and both pieces remain available. This command does not generate fingers on separated or touching faces.
+
+**Export → Prepare for laser** reads visible solids. Enter sheet width, height, stock thickness and gap, then click **Arrange**. Inspect the contours and export DXF or SVG. Use one thickness at a time. This first version supports flat through-cut parts with straight or cylindrical walls. Blind pockets and curved stock require different operations. Curves are approximated using a 0.025 mm deflection setting. The layout uses rectangles and optional quarter turns on one sheet. A failed fit is not proof that no better layout exists. No kerf or material direction is inferred.
+
+من **أجسام** اربط الأبعاد بين عمليتين، واعمل **نسخة مرتبطة** ليها موضع مستقل. في **فتحة تعشيق** اختار اللوح المستهدف وبعده الجسم المتداخل. من **تصدير ← تجهيز الليزر** أدخل أبعاد الشيت والسمك والفاصل، اضغط **توزيع** وراجع الفتحات قبل التصدير. الملفات بالمقاس الاسمي من غير تعويض عرض القطع.
 
 ## Drag a mounted part and move two joints together
 

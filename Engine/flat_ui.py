@@ -1,0 +1,89 @@
+"""Inspect generated contours before exporting them at sheet coordinates."""
+from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
+from Core import flat_layout as L
+import flat_parts as F
+import workspace_ui
+
+
+class Layout(W.QDialog):
+    def __init__(self,w):
+        super().__init__(w)
+        self.w=w
+        t=w.t
+        self.setWindowTitle(t('Prepare for laser/تجهيز الليزر'))
+        self.resize(810,520)
+        lay=workspace_ui.tool_layout(self,'DXF')
+        row=W.QHBoxLayout()
+        lay.addLayout(row)
+        self.values=[]
+        for label,val in [('Width/عرض',600),('Height/ارتفاع',400),('Stock/سمك',3),('Gap/فاصل',3)]:
+            row.addWidget(W.QLabel(t(label)))
+            field=w.spin(val,0 if label.startswith('Gap') else .01)
+            field.setDecimals(2)
+            field.setSuffix(' mm')
+            self.values.append(field)
+            row.addWidget(field)
+        self.turn=W.QCheckBox(t('Allow 90°/تدوير ٩٠°'))
+        self.turn.setChecked(True)
+        row.addWidget(self.turn)
+        self.scene=W.QGraphicsScene(self)
+        self.view=W.QGraphicsView(self.scene)
+        self.view.setRenderHint(G.QPainter.Antialiasing)
+        self.view.setMinimumSize(480,260)
+        lay.addWidget(self.view,1)
+        self.info=W.QLabel()
+        lay.addWidget(self.info)
+        footer=W.QHBoxLayout()
+        lay.addLayout(footer)
+        self.build=w.button(footer,'Arrange/توزيع',self.arrange,'action')
+        self.outputs=[w.button(footer,ext.upper(),lambda ext=ext:self.export(ext)) for ext in ('dxf','svg')]
+        w.button(footer,'Close/إغلاق',self.reject)
+        self.cached=None
+        for field in self.values:field.valueChanged.connect(self.invalidate)
+        self.turn.toggled.connect(self.invalidate)
+        self.invalidate()
+
+    def invalidate(self):
+        self.scene.clear()
+        self.placed=[]
+        for b in self.outputs:b.setEnabled(False)
+        self.info.setText(self.w.t('Visible solids · through cuts only · nominal size without kerf/الأجسام الظاهرة · قطع نافذ فقط · دون تعويض الليزر'))
+
+    def arrange(self):
+        self.invalidate()
+        width,height,t,gap=[f.value() for f in self.values]
+        try:
+            if not self.cached or self.cached[0]!=t:
+                self.cached=t,F.extract(self.w.visible_objects(self.w.d),t)
+            self.placed=L.pack(self.cached[1],width,height,gap,self.turn.isChecked())
+            self.scene.setSceneRect(0,0,width,height)
+            self.scene.addRect(0,0,width,height,G.QPen(G.QColor('#748996'),0),G.QBrush(G.QColor('#15222c')))
+            for name,loops,_ in self.placed:
+                path=G.QPainterPath()
+                for points in loops:
+                    path.moveTo(*points[0])
+                    for x,y in points[1:]:path.lineTo(x,y)
+                    path.closeSubpath()
+                item=self.scene.addPath(path,G.QPen(G.QColor('#f3d6a0'),0),G.QBrush(G.QColor('#ae7947')))
+                item.setTransform(G.QTransform(1,0,0,-1,0,height))
+                item.setToolTip(name)
+            self.view.fitInView(self.scene.sceneRect(),C.Qt.KeepAspectRatio)
+            self.info.setText(self.w.t('Parts/قطع')+f'  {len(self.placed)}   ·   '+self.w.t('Contours/مسارات')+
+                              f'  {sum(len(p[1]) for p in self.placed)}   ·   '+self.w.t('No kerf compensation/بدون تعويض عرض القطع'))
+            for b in self.outputs:b.setEnabled(True)
+        except Exception as exc:
+            self.info.setText(str(exc))
+
+    def export(self,ext):
+        filename=self.w.output(ext)
+        if filename:
+            L.write(filename,self.placed,*[f.value() for f in self.values[:2]])
+            self.info.setText(str(filename))
+
+
+def show(w):
+    if w.v.mode or w.pencil.active:
+        raise ValueError(w.t('Finish the current tool first/أنه العملية الحالية أولاً'))
+    dlg=Layout(w)
+    dlg.exec()
+    dlg.deleteLater()

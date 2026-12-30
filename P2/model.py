@@ -44,6 +44,8 @@ def transaction(d,label,source=None):
                 raise ValueError('Check pattern spacing • راجع مسافات التكرار')
             if obj.TypeId in BOOL and ('Invalid' in obj.State or obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid()):
                 raise ValueError('Boolean result invalid • راجع تقاطع الأجسام')
+            if obj.TypeId in BOOL and getattr(obj,'KeepTool',False) and obj.Base.Shape.Volume-obj.Shape.Volume<1e-7:
+                raise ValueError('Slot lost contact • فتحة التعشيق فقدت التقاطع')
             if obj.Name.startswith('WoodBend') and 'Invalid' in obj.State:
                 raise ValueError('Check bend clearance • راجع مكان الثنية')
         d.commitTransaction()

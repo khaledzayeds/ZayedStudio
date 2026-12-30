@@ -4,8 +4,9 @@ import FreeCAD as A, Part
 import model as M
 
 V=A.Vector
-MODES=('Move','Mirror','Linear','Circular')
+MODES=('Move','Mirror','Linear','Circular','Instance')
 FIELDS={'Move':('Delta','Axis','Degrees','Pivot','UseCenter','Keep'),
+        'Instance':('Delta','Axis','Degrees','Pivot','UseCenter'),
         'Mirror':('Axis','Offset','Keep'),
         'Linear':('Delta','Count','RowStep','Rows'),
         'Circular':('Axis','Degrees','Pivot','UseCenter','Count')}
@@ -34,10 +35,10 @@ def instances(s,kind,c):
     if count*rows>256 or rows<1 or (kind in ('Linear','Circular') and count<2):
         raise ValueError('Use 2 to 256 instances • العدد من 2 إلى 256')
     if len(s.Solids)*count*rows>1500:raise ValueError('Too many solids • قلل عدد النسخ')
-    if kind=='Move':
+    if kind in ('Move','Instance'):
         if c['Delta'].Length<1e-7 and abs(degrees)%360<1e-7:
             raise ValueError('Set translation or angle • أدخل مسافة أو زاوية')
-        if c['Keep']:yield s
+        if c.get('Keep'):yield s
         yield placed(s,c['Delta'],axis,degrees,pivot)
     elif kind=='Mirror':
         if c['Keep']:yield s
@@ -107,7 +108,8 @@ def apply(src,kind,c,edit=None):
             o.PatternKind=kind
             for k in FIELDS[kind]:o.addProperty('App::Property'+TYPES[k],k,'Pattern')
             o.Proxy=Pattern()
-            src.Visibility=False
+            if kind!='Instance':src.Visibility=False
+            else:o.Label='Instance · '+src.Label+' · '+o.Name
             o.Visibility=True
         for k in FIELDS[kind]:setattr(o,k,c[k])
         d.recompute()

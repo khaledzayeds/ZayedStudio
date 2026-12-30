@@ -2,6 +2,7 @@ from PySide6 import QtWidgets as W,QtCore as C
 import model as M,body_pattern as P,body_ops as BO,wood
 
 LABELS={'Move':'Move • Rotate/تحريك وتدوير','Mirror':'Mirror/انعكاس',
+        'Instance':'Linked copy/نسخة مرتبطة',
         'Linear':'Linear pattern/تكرار خطي','Circular':'Circular pattern/تكرار دائري'}
 NAMES={'Delta':'Step XYZ • mm/الخطوة XYZ مم','RowStep':'Row step XYZ • mm/خطوة الصف XYZ مم',
        'Axis':'Axis/محور','Degrees':'Angle °/زاوية °','Pivot':'Pivot XYZ • mm/مركز الدوران XYZ مم',
@@ -33,7 +34,7 @@ class Editor(W.QDialog):
             Keep=mode=='Mirror',Count=6 if mode=='Circular' else 3,Rows=1,Degrees=360 if mode=='Circular' else 0)
         for key in P.FIELDS[mode]:
             val=cfg[key]
-            label=w.t('Translation XYZ • mm/إزاحة XYZ مم' if key=='Delta' and mode=='Move' else NAMES[key])
+            label=w.t('Translation XYZ • mm/إزاحة XYZ مم' if key=='Delta' and mode in ('Move','Instance') else NAMES[key])
             line=W.QHBoxLayout()
             if P.TYPES[key]=='Vector':
                 lay.addWidget(W.QLabel(label))
@@ -103,6 +104,7 @@ class Editor(W.QDialog):
             for box in self.fields.get('RowStep',[]):box.setEnabled(c['Rows']>1)
             shape=P.build(src,mode,c)
             hide=[src.Tip.Name if src.TypeId==M.BODY else src.Name]
+            if mode=='Instance':hide=[]
             if self.edit:hide=[self.edit.Name] if self.edit.Visibility else list(v.items.values())
             v.showResult(shape,hide)
             b=shape.BoundBox

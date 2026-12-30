@@ -219,6 +219,8 @@ class Studio(W.QMainWindow,ExportActions):
             add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
             add('Cost/تكلفة',self.price)
         if i==7:
+            import dimension_link
+            add('Link dimensions/ربط الأبعاد',lambda:dimension_link.editor(self))
             add('New body/جسم جديد',lambda:BU2.new(self),True)
             for mode,label in PU.LABELS.items():add(label,lambda k=mode:PU.open_editor(self,k))
             for op,label in BU2.LABELS.items():add(label,lambda k=op:BU2.combine(self,k))
@@ -236,6 +238,9 @@ class Studio(W.QMainWindow,ExportActions):
             add('Assemble/تركيب',lambda:JU.explode(self,False))
             add('STEP',lambda:self.export('STEP'))
         if i in (4,5,6):add('DXF',self.dxf)
+        if i in (4,5):
+            import flat_ui
+            add('Prepare for laser/تجهيز الليزر',lambda:flat_ui.show(self))
         if i==5:
             add('Blender .blend/ملف Blender',self.blend,True)
             for ext in ('STEP','STL'):add(ext,lambda ext=ext:self.export(ext))

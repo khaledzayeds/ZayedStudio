@@ -2,6 +2,7 @@ from PySide6 import QtWidgets as W,QtCore as C
 import model as M,body_ops as BO
 
 LABELS={'Union':'Union/جمع','Subtract':'Subtract/طرح','Intersect':'Intersect/تقاطع'}
+LABELS['Slot']='Fit slot/فتحة تعشيق'
 
 def new(w):
     obj=BO.new(w.d)
@@ -27,6 +28,10 @@ class Editor(W.QDialog):
             self.boxes.append(box)
             lay.addWidget(box)
         self.info=W.QLabel()
+        if op=='Slot':
+            note=W.QLabel(w.t('The overlap cuts the target. Both pieces stay in the assembly./التقاطع يقطع الجسم الأساسي والقطعتين بيفضلوا في التجميع.'))
+            note.setWordWrap(True)
+            lay.addWidget(note)
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         self.apply=w.button(lay,'Apply/تطبيق',self.commit,'action')
