@@ -31,7 +31,7 @@ def run(w):
     def preview(cut,length,accept,through=False):
         errors=[];values=[]
         def enter():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 assert isinstance(dlg,Depth)
                 dlg.length.setValue(length);dlg.all.setChecked(through)

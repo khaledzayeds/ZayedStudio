@@ -38,6 +38,31 @@ def run(w):
         pick(45,20,3.8)
         pick(60,10,3)
         assert ed.apply.isEnabled(),ed.info.text()
+        assert tuple(v.r.GetViewport())==(0,0,1,1)
+        def badge(target):
+            x,y=next((x,y) for x,y,_,key in ed.hits if key==target)
+            scale=v.devicePixelRatioF()
+            pos=C.QPoint(round(x/scale),round((v.GetRenderWindow().GetSize()[1]-1-y)/scale))
+            T.mouseClick(v,C.Qt.LeftButton,pos=pos)
+            T.qWait(420)
+        badge(1)
+        assert ed.skipped=={1} and ed.apply.isEnabled()
+        badge(1)
+        assert not ed.skipped
+        badge(ed.inputs['Width'])
+        dlg=W.QApplication.activeModalWidget()
+        assert isinstance(dlg,W.QInputDialog)
+        dlg.setDoubleValue(11)
+        dlg.accept()
+        T.qWait(450)
+        assert ed.inputs['Width'].value()==11
+        cached=ed.cached
+        ed.explode.click()
+        assert ed.cached is cached and cached is not None
+        T.qWait(450)
+        assert ed.apply.isEnabled() and ed.explode.isChecked()
+        ed.explode.click()
+        T.qWait(450)
         for mode in (1,2,0):
             ed.mode.setCurrentIndex(ed.mode.findData(mode))
             T.qWait(650)
@@ -54,12 +79,16 @@ def run(w):
         painter=G.QPainter(im)
         painter.drawPixmap(v.mapTo(w,C.QPoint()),w.screen().grabWindow(int(v.winId())))
         painter.end()
-        assert im.save(str(root/'Smart36.png'))
+        assert im.save(str(root/'Panel37.png'))
+        badge(1)
         click(ed.apply)
+        assert list(w.d.SmartJoint.Skipped)==[1]
         assert len(v.scene)==2 and w.d.SmartJoint.Clearance==.2
         click(next(b for b in w.inspector.findChildren(W.QPushButton) if b.text()=='Edit joint'))
         T.qWait(400)
         ed=w.edgeEditor
+        assert ed.skipped=={1}
+        ed.restore()
         ed.fitMode.setCurrentIndex(0)
         T.qWait(600)
         click(ed.apply)

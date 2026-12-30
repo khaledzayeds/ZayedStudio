@@ -7,7 +7,7 @@ import model as M
 EPS=1e-6
 DEFAULTS=dict(Count=3,Width=10.,Depth=0.,StartMargin=0.,EndMargin=0.,
               Clearance=0.,ToolDiameter=0.,Reverse=False,Suppressed=False,
-              Fastener=0,Bore=3.2,NutWidth=5.7,NutDepth=2.6)
+              Fastener=0,Bore=3.2,NutWidth=5.7,NutDepth=2.6,Skipped=())
 FITS={'Nominal':0.,'Loose':.2,'Press':-.05}
 
 def require(condition,message):
@@ -23,7 +23,7 @@ def refs(o):
     return [(x[0],x[1][0]) for x in (o.TabEdge,o.SlotFace)]
 
 def settings(o):
-    return {k:getattr(o,k) for k in DEFAULTS}
+    return {k:getattr(o,k,v) for k,v in DEFAULTS.items()}
 
 def planar(face):
     return isinstance(face.Surface,Part.Plane)
@@ -85,7 +85,7 @@ def captive(axes,z,block,mid,t,h,pitch,width,params):
     pocket.translate(-z*t)
     return shaft.fuse(pocket).removeSplitter(),Part.makeCylinder(bore/2,h,p+x*mid+y*(t/2),z)
 
-def build(tab,slot,params):
+def build(tab,slot,params,handles=None):
     donor,key=tab
     base,facekey=slot
     a,b=donor.Shape,base.Shape
@@ -124,10 +124,14 @@ def build(tab,slot,params):
                 'Nut: even tab count. Wedge: width above stock, nonnegative gap.')
     shift=slope*h
     tabs,slots,keys=[],[],[]
+    skipped=set(params.get('Skipped',()))
+    require(skipped < set(range(n)),'Keep at least one tab • احتفظ بلسان واحد على الأقل')
     for i in range(n):
         u=start+pitch*(i+.5)
         left,right=u-w/2,u+w/2
         tongue=block(left,right,0,t,h,shift)
+        if handles is not None:handles.append(tongue.CenterOfMass)
+        if i in skipped:continue
         footprint=next(f for f in tongue.Faces if planar(f) and
                        abs((f.CenterOfMass-face.CenterOfMass).dot(z))<EPS and
                        abs(f.normalAt(0,0).dot(z))>1-EPS)
@@ -151,6 +155,7 @@ def build(tab,slot,params):
     if mode==2:
         projections=[]
         for i in range(n):
+            if i in skipped:continue
             u=start+pitch*(i+.5)
             window=block(u-(t+gap)/2,u+(t+gap)/2,0,t,1.5*t)
             window.translate(z*h)
@@ -188,7 +193,7 @@ def apply(tab,slot,params,edit=None):
             o.Visibility=False
             for k in ('TabEdge','SlotFace'):o.addProperty('App::PropertyLinkSub',k,'Sources')
             for k,v in DEFAULTS.items():
-                typ={int:'Integer',float:'Float',bool:'Bool'}[type(v)]
+                typ={int:'Integer',float:'Float',bool:'Bool',tuple:'IntegerList'}[type(v)]
                 o.addProperty('App::Property'+typ,k,'Joint')
             labels=['TabResult','SlotResult']
             if params.get('Fastener')==2:labels.append('WedgeKeys')
@@ -199,6 +204,7 @@ def apply(tab,slot,params,edit=None):
                 obj.Proxy=Result()
         if edit:
             require((o.Fastener==2)==(params.get('Fastener',o.Fastener)==2),'Create a new joint to change key ownership')
+        if not hasattr(o,'Skipped'):o.addProperty('App::PropertyIntegerList','Skipped','Joint')
         o.TabEdge,o.SlotFace=tab,slot
         for k,v in params.items():setattr(o,k,v)
     return o

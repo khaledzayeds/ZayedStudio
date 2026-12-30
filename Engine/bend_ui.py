@@ -56,17 +56,17 @@ def drawn(w,a,b):
     w.v.highlightFace()
     edit(w,src,(vertical,center,w.bendSign*90,r,False,deg))
 
-class Editor(W.QDialog):
+from feature_panel import PreviewPanel
+
+class Editor(PreviewPanel):
     def __init__(self,w,src,args,target):
         super().__init__(w)
         self.w=w
         self.src=src
         self.target=target
         self.old=B.feature(w.d)
-        self.setWindowTitle(w.t('Wood Bend/ثنية خشب'))
-        self.setFixedWidth(230)
-        from workspace_ui import tool_layout
-        lay=tool_layout(self,'Wood')
+        lay=self.setup('Wood Bend/ثنية خشب')
+        self.first=True
         def field(label,v,low,high,angle=False):
             lay.addWidget(W.QLabel(w.t(label)))
             s=w.spin(v,low,angle)
@@ -80,42 +80,31 @@ class Editor(W.QDialog):
         self.swap=W.QCheckBox(w.t('Swap moving side/بدّل الطرف المتحرك'))
         self.swap.setChecked(args[4])
         lay.addWidget(self.swap)
-        self.info=W.QLabel()
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         note=W.QLabel(w.t('Geometric preview only • Test on stock/معاينة هندسية فقط • اختبر على عينة'))
         note.setStyleSheet('color:#f4bf7d')
         note.setWordWrap(True)
         lay.addWidget(note)
-        self.apply=w.button(lay,'Apply/تطبيق',self.commit,'action')
-        w.button(lay,'Cancel/إلغاء',self.reject)
-        self.timer=C.QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.preview)
+        lay.addStretch()
         for signal in [self.center.valueChanged,self.angle.valueChanged,self.radius.valueChanged,
                        self.swap.toggled,self.axis.valueChanged]:
             signal.connect(self.queue)
-        self.preview()
-    def queue(self,*_):
-        self.apply.setEnabled(False)
-        self.timer.start(75)
     def args(self):
         return self.axis.value()==0,self.center.value(),self.angle.value(),self.radius.value(),self.swap.isChecked(),self.axis.value()
-    def preview(self):
+    def render(self):
         v=self.w.v
-        try:
-            shape=B.preview(self.src,self.args(),self.target)
-            v.showResult(shape,[self.old.Name if self.old else self.src.Name])
-            b=shape.BoundBox
-            v.bounds=(b.XMin,b.XMax,b.YMin,b.YMax,b.ZMin,b.ZMax)
+        shape=B.preview(self.src,self.args(),self.target)
+        v.showResult(shape,[self.old.Name if self.old else self.src.Name])
+        b=shape.BoundBox
+        v.bounds=(b.XMin,b.XMax,b.YMin,b.YMax,b.ZMin,b.ZMax)
+        if self.first:
             v.view('iso')
-            run=B.allowance(wood.base(self.src).Length.Value,self.angle.value(),self.radius.value())
-            self.info.setText(self.w.t('Bend zone/منطقة الثنية')+'   %.2f mm'%run)
-            self.apply.setEnabled(True)
-        except Exception as exc:
-            v.showResult()
-            self.info.setText(str(exc))
-            self.apply.setEnabled(False)
+            self.first=False
+        self.dimension(b.Center,self.w.t('Angle/زاوية'),self.angle,85,68)
+        self.dimension(b.Center,'R',self.radius,-90,-50)
+        run=B.allowance(wood.base(self.src).Length.Value,self.angle.value(),self.radius.value())
+        self.info.setText(self.w.t('Bend zone/منطقة الثنية')+'   %.2f mm'%run)
     def commit(self):
         self.resultObject=B.update(self.src,self.args(),self.target)
         self.accept()
@@ -123,12 +112,7 @@ class Editor(W.QDialog):
 def edit(w,src,args,target=None):
     bounds=w.v.bounds
     dialog=Editor(w,src,args,target)
-    dialog.move(w.inspector.mapToGlobal(C.QPoint(0,5)))
     try:ok=dialog.exec()
-    finally:
-        dialog.timer.stop()
-        w.v.showResult()
-        w.v.bounds=bounds
-        dialog.deleteLater()
+    finally:w.v.bounds=bounds
     if ok:w.changed(dialog.resultObject)
     w.v.view('iso')

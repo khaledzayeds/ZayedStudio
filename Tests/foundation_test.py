@@ -49,7 +49,7 @@ def run(w):
     def extrude(length):
         errors=[]
         def accept():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 assert isinstance(dlg,Depth)
                 dlg.length.selectAll()

@@ -1,16 +1,22 @@
-# Zayed Studio · Desktop 0.36
+# Zayed Studio · Desktop 0.37
+
+## Editing in the model view
+
+Smart Joinery, Fillet, Chamfer, Shell, Draft, sketch Extrude, sketch Cut and Wood Bend use the side panel. Click a displayed dimension to enter a value. Drag to orbit and scroll to zoom. Use the green check to apply, or the red cross or Esc to cancel. Invalid previews disable Apply. For edges and faces, click the geometry directly or use the list if the reference is hidden.
+
+في أوامر التعشيق والحواف والتفريغ والميل والبثق والقطع من الاسكتش وثني الخشب، اضغط على المقاس فوق المجسم لتعديله. اسحب للدوران ولف العجلة للتقريب. علامة الصح للتطبيق والإلغاء بالزر الأحمر أو Esc.
 
 ## Smart Joinery
 
 1. Position two separate solids so the narrow end of the rib rests **flush** on a planar face. Use **Mate faces** if needed. For existing overlap, use **Bodies → Fit slot** instead.
-2. Open **Assembly → Smart Joinery**. In the left view click the long lower edge of the rib then an exposed area of the receiving face. The lists also work for hidden edges. Use the numbered buttons to pick again. The right view separates the pieces for inspection only.
+2. Open **Assembly → Smart Joinery**. Click the long lower edge of the rib, then an exposed area of the receiving face. The lists also work for hidden edges. The orange and turquoise parts preview the connection in place. Turn on **Exploded preview** to separate them for inspection. Click a numbered marker on the model to omit or restore that tab and its matching slot. The remaining positions stay fixed. At least one tab must remain. Reduce the count with care because exclusions refer to position numbers.
 3. Start and End reserve margins before equal spacing. Reverse swaps them. Width is per tab, measured on the centre arc for annular ends. Depth defaults to through stock. Blind cuts require a separate machining workflow. Relief Ø adds circular corner cuts on straight slots.
 4. Total gap changes the slot in both dimensions. Loose (+0.20 mm) and Press (−0.05 mm) are trial values. Press deliberately models interference. Test coupons on the actual stock. Custom permits an explicit fit.
 5. For straight, perpendicular stock choose **Captive nut** for a central bolt and nut pocket between an even number of tabs. Measure the bore and nut first. **Wedge keys** adds projecting tabs and separate tapered keys scaled from the rib thickness. Allow access behind the plate. Create a new joint when switching to or from keys. These are geometric trials, with no load or insertion simulation.
 6. Apply, then double-click the joint or choose **Edit joint** to adjust it or suppress it. Deleting either result removes the pair after dependency confirmation. Undo restores them. Recheck references after topology changes.
 7. For flat parts use **Export → Prepare for laser**. Enter the full measured kerf once. Outer paths expand by half, inner paths shrink by half at layout time. Leave zero for external compensation. Check small features, minimum bridges and clearances before cutting.
 
-من **تجميع ← تعشيق ذكي** اختار حافة اللوح الملامسة وبعدين الوجه المستقبِل. اليمين معاينة مفككة بس. الخلوص بيغيّر مقاس الفتحة، وتعويض الليزر مكانه تجهيز القص. اضغط مرتين على الوصلة للتعديل أو الإيقاف. [تجربة المرحلة](Tests/Smart36.md).
+من **تجميع ← تعشيق ذكي** اختار حافة اللوح الملامسة وبعدين الوجه المستقبِل. اضغط رقم أي لسان على المجسم لاستبعاده مع فتحته أو اضغطه تاني لإرجاعه. تقدر تفعّل المعاينة المفككة. الخلوص بيغيّر مقاس الفتحة، وتعويض الليزر مكانه تجهيز القص. اضغط مرتين على الوصلة للتعديل أو الإيقاف. [تجربة الواجهة](Tests/Panel37.md).
 
 ## From a 2D drawing to separate components
 

@@ -36,7 +36,7 @@ def run(w):
         assert v.mode=='BendLine'
         errors=[]
         def editor():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 assert abs(dlg.center.value()-100)<.5
                 assert v.solidPreview and dlg.apply.isEnabled(),dlg.info.text()
@@ -75,7 +75,7 @@ def run(w):
         T.mouseClick(w.tree.viewport(),Q.LeftButton,Q.NoModifier,w.tree.visualItemRect(w.nodes[o.Name]).center())
         assert w.item()==o
         def change():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             dlg.angle.setValue(90)
             dlg.radius.setValue(20)
             T.qWait(250)

@@ -29,6 +29,12 @@ def run():
         for obj,x in zip((d.TabResult,d.SlotResult),(t,s)):
             assert abs(obj.Shape.Volume-x)<1e-5 and obj.Shape.isValid(),(obj.Name,obj.Shape.Volume,x)
     check(8670,17730)
+    anchors=[]
+    x,y=J.build(*links,dict(J.DEFAULTS,Skipped=[1]),anchors)
+    assert len(anchors)==3 and abs(x.Volume-8580)<1e-5 and abs(y.Volume-17820)<1e-5
+    try:J.build(*links,dict(J.DEFAULTS,Skipped=[0,1,2]))
+    except ValueError:pass
+    else:raise AssertionError('Empty joint accepted')
     nut,base=J.build(*links,dict(J.DEFAULTS,Count=2,Fastener=1))
     assert abs(base.Volume-(17820-3*3.14159265359*1.6**2))<1e-5
     assert abs(nut.Volume-(8580-3*(3.2*6+5.7*2.6)))<1e-5

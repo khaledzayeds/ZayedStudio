@@ -20,7 +20,7 @@ def run(w):
         return C.QPoint(round(a),round(w.v.height()-1-b))
     def modal(name,fill):
         def act():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 fill(dlg)
                 assert not dlg.isVisible()

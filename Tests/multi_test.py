@@ -25,7 +25,7 @@ def run(w):
             u,z=v.notes.project((x,y,5))
             return C.QPoint(round(u),round(v.height()-1-z))
         def enter(angle,radius,tilt=None):
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 if tilt is not None:assert abs(dlg.axis.value()-tilt)<1,dlg.axis.value()
                 dlg.angle.setValue(angle)

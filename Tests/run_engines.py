@@ -8,7 +8,8 @@ CAD=ROOT/'P1'/'cad'/'FreeCAD_26.3-Windows-x86_64'
 PYTHON=CAD/'bin'/'python.exe'
 LEGACY={'chain_engine':'PASS -1 ', 'direct_engine':'PASS redundant detected',
         'face_engine':'PASS cap and reopen','relations_engine':'PASS planes, constraints'}
-INPUTS={'coupon_engine':['Living-Hinges.FCStd'],'flex_engine':['Living-Hinges.FCStd'],
+INPUTS={'panel_engine':['Smart36.FCStd'],
+        'coupon_engine':['Living-Hinges.FCStd'],'flex_engine':['Living-Hinges.FCStd'],
         'hinge_engine':['Multi-Bend.FCStd']}
 
 def check(test):

@@ -181,6 +181,7 @@ class Notes:
     def render(self):
         self.remove()
         self.orientation()
+        if getattr(self.v,'featurePanel',None):self.v.featurePanel.annotate(self)
         self.anchors={};self.handles=[];self.badges=[]
         if not self.items or self.v.solidPreview:return
         if not self.v.mode or self.v.mode in ('Rectangle','Circle','Line','Arc')+SS.CURVES:

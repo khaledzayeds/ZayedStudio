@@ -1,21 +1,25 @@
-"""Pick in the original scene, inspect both solids in a linked exploded view."""
+"""In-place transparent preview with optional separation and instance controls."""
 from PySide6 import QtWidgets as W,QtCore as C
 import FreeCAD as A,Part
-from edge_ui import SplitEditor,actor,strokes
+from feature_panel import Panel,actor,strokes
 import smart_joint as J
 
-class Editor(SplitEditor):
+class Editor(Panel):
     def __init__(self,w,objects,edit):
         super().__init__(w)
         self.edit=edit
         self.objects=objects
-        self.hint=w.t('Left • select tab edge then receiving face    |    Right • exploded preview    |    Esc • cancel/الشمال اختار الحافة ثم الوجه المستقبل   •   اليمين معاينة مفككة')
+        self.hint=w.t('Choose edge then face  ·  Click numbers to skip or restore tabs  ·  Click dimensions to edit/اختار الحافة ثم الوجه  •  اضغط رقم اللسان لاستبعاده أو إرجاعه  •  اضغط المقاس للتعديل')
+        self.skipped=set(getattr(edit,'Skipped',[]))
+        self.cached=None
         self.active=0
         self.marks=[]
         self.inputs={}
         self.pickers=[]
         layout=W.QVBoxLayout(self)
-        layout.addWidget(W.QLabel(w.t('Smart Joinery/تعشيق ذكي')))
+        heading=W.QLabel(w.t('Smart Joinery/تعشيق ذكي'))
+        heading.setStyleSheet('font-size:15px;font-weight:600;color:#6ce2d4')
+        layout.addWidget(heading)
         area=W.QScrollArea()
         area.setWidgetResizable(True)
         panel=W.QWidget()
@@ -27,7 +31,7 @@ class Editor(SplitEditor):
             btn.setCheckable(True)
             combo=W.QComboBox()
             combo.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            combo.addItem(w.t('Pick in left view/اختار من اليسار'),None)
+            combo.addItem(w.t('Pick on model/اختار من المجسم'),None)
             for src in objects:
                 for j,item in enumerate(src.Shape.Faces if i else src.Shape.Edges,1):
                     if i and not J.planar(item):continue
@@ -86,9 +90,28 @@ class Editor(SplitEditor):
         self.info.setMinimumHeight(46)
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
-        self.apply=w.button(layout,'Apply/تطبيق',self.commit,'action')
-        self.apply.setEnabled(False)
-        w.button(layout,'Cancel/إلغاء',self.reject)
+        self.actions(layout,self.commit)
+        self.explode=W.QCheckBox(w.t('Exploded preview/معاينة مفككة'))
+        self.explode.toggled.connect(self.changeView)
+        layout.insertWidget(2,self.explode)
+        self.reset=w.button(layout,'Restore all tabs/استعادة كل الألسنة',self.restore)
+        self.reset.setVisible(bool(self.skipped))
+
+    def restore(self):
+        self.skipped.clear()
+        self.queue()
+
+    def changeView(self):
+        if self.cached is None:return
+        self.clearPreview()
+        self.preview()
+
+    def toggle(self,index):
+        if index not in self.skipped and len(self.skipped)+1>=self.inputs['Count'].value():
+            self.info.setText(self.w.t('Keep at least one tab/احتفظ بلسان واحد على الأقل'))
+            return
+        self.skipped.symmetric_difference_update({index})
+        self.queue()
 
     def sources(self):return self.objects
 
@@ -137,19 +160,32 @@ class Editor(SplitEditor):
     def params(self):
         params={k:v.isChecked() if isinstance(v,W.QCheckBox) else v.value() for k,v in self.inputs.items()}
         params['Fastener']=self.mode.currentData()
+        params['Skipped']=sorted(self.skipped)
         return params
 
     def queue(self,*_):
         if not self.ready:return
+        self.cached=None
         self.timer.stop()
         self.apply.setEnabled(False)
-        self.result.RemoveAllViewProps()
+        self.clearPreview()
+        n=self.inputs['Count'].value()
+        self.skipped.intersection_update(range(n))
+        if len(self.skipped)==n:self.skipped.clear()
+        self.reset.setVisible(bool(self.skipped))
         for item in self.marks:self.input.r.RemoveActor(item)
         self.marks.clear()
         for i,ref in enumerate(self.links()):
             if not ref:continue
             s=ref[0].Shape.getElement(ref[1])
             paths=[[tuple(p) for p in e.discretize(Deflection=.05)] for e in (s.Edges if i else [s])]
+            if i:
+                pts,tri=s.tessellate(.07)
+                face=actor([tuple(p) for p in pts],tri,(.05,1,.79))
+                face.GetProperty().SetOpacity(.25)
+                face.PickableOff()
+                self.input.r.AddActor(face)
+                self.marks.append(face)
             line=strokes(paths,(1,.65,.05) if not i else (.1,1,.8))
             line.GetProperty().SetLineWidth(5)
             line.PickableOff()
@@ -162,19 +198,29 @@ class Editor(SplitEditor):
     def preview(self):
         try:
             links=self.links()
-            a,b,*keys=J.build(*links,self.params())
+            if self.cached is None:
+                anchors=[]
+                self.cached=J.build(*links,self.params(),anchors),anchors
+            (a,b,*keys),anchors=self.cached
+            self.ghost([o.Name for o,key in links])
             normal=links[1][0].Shape.getElement(links[1][1]).normalAt(0,0)
-            gap=.09*max(s.BoundBox.DiagonalLength for s in (a,b))
+            gap=(.09 if self.explode.isChecked() else 0)*max(s.BoundBox.DiagonalLength for s in (a,b))
             preview=[(a,gap,(.97,.67,.34)),(b,-gap,(.28,.8,.83))]
             if keys:preview.append((Part.makeCompound(keys),-gap*1.6,(.95,.43,.19)))
             for shape,offset,color in preview:
                 s=shape.copy()
                 s.translate(normal*offset)
-                pts,tris=s.tessellate(.07)
-                self.result.AddActor(actor([tuple(p) for p in pts],tris,color))
-                self.result.AddActor(strokes([[tuple(p) for p in e.discretize(Deflection=.07)] for e in s.Edges],(.04,.1,.14)))
+                self.drawShape(s,color,.92 if gap or shape is not a and shape is not b else (.73 if shape is a else .43))
+            for i,point in enumerate(anchors):
+                self.callouts.append((point+normal*gap,str(i+1),i,0,-36))
+            if anchors:
+                self.dimension(anchors[0]+normal*gap,self.w.t('Width/عرض'),self.inputs['Width'],-66,78)
+                if not self.mode.currentData():
+                    self.dimension(anchors[-1]+normal*gap,self.w.t('Depth/عمق'),self.inputs['Depth'],80,66)
             self.input.draw()
-            self.info.setText(self.w.t('Exploded preview/معاينة مفككة')+'\n+%.2f   −%.2f mm³'%(a.Volume-links[0][0].Shape.Volume,links[1][0].Shape.Volume-b.Volume))
+            count=len(anchors)-len(self.skipped) if anchors else 0
+            self.info.setText(self.w.t('Active tabs/الألسنة النشطة')+f'  {count} / {len(anchors)}'+
+                              '\n+%.2f   −%.2f mm³'%(a.Volume-links[0][0].Shape.Volume,links[1][0].Shape.Volume-b.Volume))
             self.apply.setEnabled(True)
         except Exception as exc:self.info.setText(str(exc)[:170])
 
