@@ -11,6 +11,13 @@ def ours(o):
 def source(o):
     return o.TypeId==SK or (ours(o) and o.Operation in CURVES)
 def wire(s):
+    if isinstance(s,tuple):
+        obj,key=s
+        if not obj or 'Invalid' in obj.State:raise ValueError('Missing source')
+        element=obj.Shape.getElement(key)
+        if element.ShapeType=='Face':return element.OuterWire
+        if element.ShapeType=='Edge':return Part.Wire([element])
+        raise ValueError('Select an edge or face')
     if not source(s) or 'Invalid' in s.State or s.Shape.isNull():
         raise ValueError('Invalid profile • مقطع غير صالح')
     groups=Part.sortEdges(s.Shape.Edges)
@@ -18,7 +25,7 @@ def wire(s):
     w=Part.Wire(groups[0])
     if not w.isValid():raise ValueError('Invalid wire • مسار غير صالح')
     return w
-def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False):
+def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,overrides=None):
     if mode in CURVES:
         pts=list(points)
         if len(pts)<(2 if mode=='Polyline 3D' else 3) or any((p-q).Length<1e-6 for i,p in enumerate(pts) for q in pts[:i]):
@@ -31,8 +38,9 @@ def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False):
             curve=Part.BSplineCurve()
             curve.interpolate(Points=pts,PeriodicFlag=closed)
         return Part.Wire([curve.toShape()])
-    if len(set(s.Name for s in refs))!=len(refs):raise ValueError('Repeated section • مقطع مكرر')
-    ws=[wire(s) for s in refs]
+    ids=[(s[0].Name,s[1]) if isinstance(s,tuple) else (s.Name,'') for s in refs]
+    if len(set(ids))!=len(refs):raise ValueError('Repeated section • مقطع مكرر')
+    ws=[overrides[s] if overrides and s in overrides else wire(s) for s in refs]
     if mode in SOLIDS and any(not w.isClosed() for w in (ws if mode=='Loft' else ws[:1])):
         raise ValueError('Solid needs closed sections • اقفل محيط المقطع أولا')
     if mode in LOFTS and len(ws)>=2:
@@ -47,9 +55,18 @@ def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False):
     if shape.isNull() or not shape.isValid() or shape.Area<1e-8 or (mode in SOLIDS and (len(shape.Solids)!=1 or shape.Volume<1e-8)):
         raise ValueError('Invalid result • راجع موضع المقاطع واتجاه المسار والمحور')
     return shape
+def sections(o):
+    links=getattr(o,'SectionLinks',[])
+    if not links:return list(o.Sources)
+    refs=[]
+    for s,names in links:
+        if isinstance(names,str):names=[names]
+        refs.extend((s,key) if key else s for key in (names or ['']))
+    return refs
+
 class Form:
     def execute(self,o):
-        o.Shape=build(o.Operation,o.Sources,o.Points,o.Axis,o.Degrees,o.Straight,o.Closed)
+        o.Shape=build(o.Operation,sections(o),o.Points,o.Axis,o.Degrees,o.Straight,o.Closed)
 def check(d):
     for o in d.Objects:
         if ours(o) and ('Invalid' in o.State or o.Shape.isNull() or not o.Shape.isValid()):
@@ -72,7 +89,11 @@ def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,
                 v.LineColor=(.06,.24,.32)
                 v.LineWidth=3 if mode in CURVES else 1.5
                 if mode not in SOLIDS and mode not in CURVES:v.Lighting='Two side'
-        o.Sources=list(refs)
+        if any(isinstance(s,tuple) for s in refs):
+            if not hasattr(o,'SectionLinks'):o.addProperty('App::PropertyLinkSubList','SectionLinks','Studio')
+            o.SectionLinks=[s if isinstance(s,tuple) else (s,'') for s in refs]
+        elif hasattr(o,'SectionLinks'):o.SectionLinks=[]
+        o.Sources=list(dict.fromkeys(s[0] if isinstance(s,tuple) else s for s in refs))
         o.Points=list(points)
         o.Axis=axis
         o.Degrees=angle
@@ -81,7 +102,8 @@ def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,
         d.recompute()
         check(d)
         if App.GuiUp:
-            for s in refs:s.Visibility=False
+            for s in o.Sources:
+                if source(s):s.Visibility=False
             o.Visibility=True
     return o
 def move(s,base):

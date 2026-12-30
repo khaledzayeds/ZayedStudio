@@ -52,7 +52,7 @@ def working(o):
     if ART.ours(o) or VS.sketch(o) or VS.feature(o):return True
     return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
-    used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
+    used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources if F.source(s)}
     used.update(BO.operands(d))
     for body in M.bodies(d):
         if body.Name in used:used.update(k.Name for k in body.Group)
@@ -628,6 +628,7 @@ class Studio(W.QMainWindow,ExportActions):
         s=self.item()
         if SJ.ours(s):return joint_ui.open_editor(self,[],SJ.master(s))
         if FM.ours(s):return mate_ui.open_editor(self,s)
+        if F.ours(s):return self.form(s.Operation,s)
         if VS.sketch(s):return VUI.editor(self,s)
         if VS.feature(s):return VUI.solid(self,s.VectorProfile,s.VectorCut,s)
         if not s or s.TypeId!=M.SK:return
@@ -830,14 +831,15 @@ class Studio(W.QMainWindow,ExportActions):
         o=O.apply(s,cut,length,reverse,through);self.changed(o);self.v.view('iso')
         if self.tab==1:self.ribbon(0)
     def moveSketch(self):
-        s=self.item()
-        if not s or s.TypeId!=M.SK:raise ValueError(self.t('Select sketch/اختار اسكتش'))
-        p=s.Placement.Base
-        val,ok=W.QInputDialog.getDouble(self,'Zayed Studio','Z mm',p.z,-1e5,1e5,3)
-        if ok:F.move(s,A.Vector(p.x,p.y,val));self.changed(s);self.v.view('iso')
+        from form_panel import MoveSection
+        dlg=MoveSection(self)
+        if dlg.exec():
+            self.changed(dlg.section)
+            self.v.view('iso')
     def form(self,m,o=None):
         if S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start new part/افتح بارت جديد'))
-        dlg=U.FormDialog(self,m,o)
+        from form_panel import FormPanel
+        dlg=FormPanel(self,m,o)
         if dlg.exec():
             self.changed(dlg.resultObject);self.v.view('iso')
     def changeBox(self):

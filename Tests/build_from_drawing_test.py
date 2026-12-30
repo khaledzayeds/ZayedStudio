@@ -28,18 +28,27 @@ def run(w):
         w.ribbon(6)
         errors=[]
         def fill():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=w.edgeEditor
             try:
                 assert len(dlg.rows)==11
-                for (_,label,plane,fields),(name,orient,coords,angle) in zip(dlg.rows,poses):
+                for i,((_,label,plane,fields),(name,orient,coords,angle)) in enumerate(zip(dlg.rows,poses)):
+                    dlg.parts.setCurrentIndex(i)
                     label.setText(name)
                     plane.setCurrentText(orient)
                     for f,value in zip(fields,(*coords,angle)):
-                        f.selectAll()
-                        T.keyClicks(f,str(value))
-                assert dlg.ok.isEnabled()
+                        f.setValue(value)
+                dlg.fitAll()
+                assert dlg.ok.isEnabled() and len(dlg.meshes)==11,dlg.info.text()
                 dlg.wood.setChecked(True)
+                dlg.parts.setCurrentIndex(2)
+                w.v.view('iso')
+                dlg.fitAll()
                 T.qWait(250)
+                im=w.grab()
+                p=G.QPainter(im)
+                p.drawPixmap(w.v.mapTo(w,C.QPoint()),w.screen().grabWindow(int(w.v.winId())))
+                p.end()
+                assert im.save(str(root/'Panels38.png'))
                 assert dlg.grab().save(str(root/'Place35.png'))
                 T.mouseClick(dlg.ok,C.Qt.LeftButton)
             except Exception:

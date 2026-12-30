@@ -1,4 +1,17 @@
-# Zayed Studio · Desktop 0.37
+# Zayed Studio · Desktop 0.38
+
+## Model view walkthrough
+
+Start with [the two-curve example](Tests/Surface38.FCStd). Double-click the surface in the tree. The editor reveals the two section curves. Click a section button, then click the replacement curve. For a new loft, choose sections in order. Use **+ Section** for more profiles. Drag empty space to orbit, right-drag to pan, scroll to zoom and press **Fit** to include the preview. Use the green check to apply or the red cross to discard.
+
+1. **Curves** · Select Spline 3D, Bezier or Polyline 3D, set the plane and offset and click to place points. Select a point number and drag a coloured arrow to move it in 3D. Hold Shift to round to whole millimetres or type XYZ. For explicit entry select New XYZ before entering another point. Orbit if the view is edge-on to the drawing plane.
+2. **Surfaces** · For a skin between two curves choose Surface loft or Ruled surface. For a path-based surface pick the profile first, then the path. Edge or sketch takes one model edge or a whole sketch/curve. Face perimeter takes the outer wire only. Use Planar face for a closed planar loop. Check reference selection after topology changes.
+3. **Model** · Loft and Sweep require closed profiles for solids. In Revolve choose the global axis and click the angle label. Move section moves free sketches in XYZ, previews directly linked forms and leaves the original untouched until Apply.
+4. **Assembly** · For Mate faces choose a fixed planar face followed by the moving face. Concentric uses cylindrical walls. Orange marks the fixed reference, teal marks the moving one. The translucent source stays selectable while the preview shows the proposed placement. Click the labels for exact offsets or drag the arrows. Drive joint moves the linked branch. Joint preview remains temporary.
+5. **Bodies** · Select target and tool from the model for Union, Subtract, Intersect and Fit slot. Move, linked copies and linear patterns use draggable XYZ steps. Mirror and circular pattern use the same panel.
+6. **Placement** · Insert part previews the independent solids. Clicking an existing face positions the bounding box centre at the picked point. For Panels from drawing, select the orange active panel via the model or the thumbnail list. Change its plane, rotation and XYZ. Assign each placement yourself. Apply creates the actual sketches and extrusions.
+
+جرّب [ملف المنحنيين](Tests/Surface38.FCStd). افتح السطح بدبل كليك، واختار المقطع اللي عاوز تغيّره ثم اضغط على المنحنى. في رسم المنحنيات اضغط رقم النقطة واسحب الأسهم، أو اكتب الإحداثيات. مع Shift هتقدر تقرّب لأقرب ملليمتر. في التجميع اختار الوجه الثابت وبعدين المتحرك. اضغط المقاس للتعديل، وجرّب Fit عشان تشوف المعاينة كلها. [صور ونتائج الاختبارات](Tests/Scene38.md).
 
 ## Editing in the model view
 

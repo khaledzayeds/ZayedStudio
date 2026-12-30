@@ -114,5 +114,6 @@ def edit(w,src,args,target=None):
     dialog=Editor(w,src,args,target)
     try:ok=dialog.exec()
     finally:w.v.bounds=bounds
-    if ok:w.changed(dialog.resultObject)
-    w.v.view('iso')
+    if ok:
+        w.changed(dialog.resultObject)
+        w.v.view('iso')

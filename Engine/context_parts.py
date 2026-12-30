@@ -83,27 +83,59 @@ def convert(w):
 
 def load(w):
     from PySide6 import QtWidgets as W
-    import workspace_ui
     path=W.QFileDialog.getOpenFileName(w,'Insert part','','Solid files (*.step *.stp *.STEP *.STP *.FCStd *.fcstd)')[0]
     if not path:return
     parts=read(path,w.d,w.visible_objects)
     if not parts:raise ValueError(w.t('No visible solids/لا توجد أجسام ظاهرة'))
-    dlg=W.QDialog(w)
-    dlg.setWindowTitle(w.t('Insert part/إدراج قطعة'))
-    layout=workspace_ui.tool_layout(dlg,'Move')
-    layout.addWidget(W.QLabel(Path(path).name+' · '+str(len(parts))))
-    layout.addWidget(W.QLabel(w.t('Independent solids · offset in mm/أجسام مستقلة · الإزاحة مم')))
-    fields=[]
-    for axis in 'XYZ':
-        field=w.spin(0)
-        field.setPrefix(axis+'  ')
-        layout.addWidget(field)
-        fields.append(field)
-    w.button(layout,'Insert/إدراج',dlg.accept,'action')
-    w.button(layout,'Cancel/إلغاء',dlg.reject)
-    try:
-        if dlg.exec():
-            objs=insert(w.d,parts,A.Vector(*(f.value() for f in fields)))
-            w.changed(objs[-1])
-            w.v.view('iso')
-    finally:dlg.deleteLater()
+    from feature_panel import PickPanel
+
+    class Insert(PickPanel):
+        def __init__(self):
+            super().__init__(w)
+            layout=self.setup('Insert part/إدراج قطعة')
+            self.hint=w.t('Drag XYZ arrows • Shift rounds to mm • click a face to position the centre/اسحب الأسهم • Shift للتقريب • اضغط على وجه لوضع المركز')
+            self.originalShape=Part.makeCompound([s for _,s in parts])
+            self.fitOnce=True
+            name=W.QLabel(Path(path).name+' · '+str(len(parts)))
+            name.setWordWrap(True)
+            layout.addWidget(name)
+            layout.addWidget(W.QLabel(w.t('Independent solids · mm/أجسام مستقلة · مم')))
+            self.fields=[]
+            for axis in 'XYZ':
+                field=w.spin(0)
+                field.setPrefix(axis+'  ')
+                field.valueChanged.connect(self.queue)
+                layout.addWidget(field)
+                self.fields.append(field)
+
+        def delta(self):
+            return A.Vector(*(f.value() for f in self.fields))
+
+        def pick(self,name,point):
+            if not name:return
+            delta=A.Vector(*point)-self.originalShape.BoundBox.Center
+            for f,n in zip(self.fields,delta):f.setValue(n)
+            self.preview()
+
+        def render(self):
+            shape=self.originalShape.copy()
+            shape.translate(self.delta())
+            self.drawShape(shape,(1,.67,.35),.76)
+            b=shape.BoundBox
+            if self.fitOnce:
+                limits=(b.XMin,b.XMax,b.YMin,b.YMax,b.ZMin,b.ZMax)
+                if w.v.items:limits=tuple((min if i%2==0 else max)(n,w.v.bounds[i]) for i,n in enumerate(limits))
+                w.v.r.ResetCamera(limits)
+                self.fitOnce=False
+            self.handles(b.Center,self.fields)
+            for i,f in enumerate(self.fields):self.dimension(b.Center,'XYZ'[i],f,110,92-37*i)
+            self.info.setText(f'{b.XLength:g} × {b.YLength:g} × {b.ZLength:g} mm')
+
+        def commit(self):
+            self.objects=insert(w.d,parts,self.delta())
+            self.accept()
+
+    dlg=Insert()
+    if dlg.exec():
+        w.changed(dlg.objects[-1])
+        w.v.view('iso')

@@ -64,13 +64,15 @@ def properties(w,o):
             finish(w,J.update(w.d,target=o,remove=True))
     w.button(f,'Remove panel/حذف اللوح',remove)
 
-class Editor(W.QDialog):
+from feature_panel import PickPanel
+
+class Editor(PickPanel):
     def __init__(self,w,o):
         super().__init__(w)
-        self.setWindowTitle(w.t('Panel/لوح'))
-        self.setMinimumWidth(330)
-        from workspace_ui import tool_layout
-        lay=tool_layout(self,'ISO')
+        lay=self.setup('Panel/لوح')
+        self.target=o
+        self.sources=J.parts(w.d)
+        self.hint=w.t('Click a point on a cross panel or drag the arrow/اختار موضع على لوح متعامد أو اسحب السهم')
         p=J.root(w.d)
         seq=J.parts(w.d)
         data=J.config(p)
@@ -93,42 +95,57 @@ class Editor(W.QDialog):
         lay.addLayout(buttons)
         for pct,title in [(0,'Start/البداية'),(50,'Middle/المنتصف'),(100,'End/النهاية')]:
             w.button(buttons,title,lambda pct=pct:self.position.setValue(pct))
-        info=W.QLabel()
-        info.setWordWrap(True)
-        lay.addWidget(info)
-        def preview():
-            i=self.axis.currentIndex()
-            dims=J.values(p)
-            offset=(dims[i]-dims[3])*self.position.value()/100
-            u,v=[a for j,a in enumerate(dims[:3]) if i!=j]
-            self.mm.blockSignals(True)
-            self.mm.setMaximum(dims[i]-dims[3])
-            self.mm.setValue(offset)
-            self.mm.blockSignals(False)
-            info.setText('%.2f × %.2f × %.2f mm     •     %s = %.2f mm'%(u,v,dims[3],'XYZ'[i],offset))
         self.position.setDecimals(7)
-        self.mm.valueChanged.connect(lambda val:self.position.setValue(100*val/self.mm.maximum()))
-        self.position.valueChanged.connect(preview)
-        self.axis.currentIndexChanged.connect(preview)
-        preview()
-        error=W.QLabel()
-        error.setStyleSheet('color:#ffb47b')
-        error.setWordWrap(True)
-        lay.addWidget(error)
-        def apply():
-            try:self.obj=J.update(w.d,target=o,panel=(self.axis.currentIndex(),self.position.value(),self.name.text()))
-            except ValueError as e:
-                error.setText(str(e))
-                return
-            self.accept()
-        self.apply=w.button(lay,'Apply/تطبيق',apply,'action')
-        w.button(lay,'Cancel/إلغاء',self.reject)
+        self.mm.valueChanged.connect(lambda val:self.position.setValue(100*val/self.mm.maximum()) if self.mm.maximum() else None)
+        self.position.valueChanged.connect(self.preview)
+        self.axis.currentIndexChanged.connect(self.preview)
+        self.first=True
+
+    def pick(self,name,point):
+        p=J.root(self.w.d)
+        data=J.config(p)
+        if name not in data['boards']:return
+        sourceAxis,pct,_=data['boards'][name]
+        axis=self.axis.currentIndex()
+        if sourceAxis==axis:
+            self.position.setValue(pct)
+        else:
+            dims=J.values(p)
+            self.position.setValue(100*(point[axis]-dims[3]/2)/(dims[axis]-dims[3]))
+
+    def render(self):
+        p=J.root(self.w.d)
+        dims=J.values(p)
+        i=self.axis.currentIndex()
+        offset=(dims[i]-dims[3])*self.position.value()/100
+        self.mm.blockSignals(True)
+        self.mm.setMaximum(dims[i]-dims[3])
+        self.mm.setValue(offset)
+        self.mm.blockSignals(False)
+        data=J.config(p)
+        name=self.target.Name if self.target else 'PreviewBoard'
+        data['boards'][name]=[i,self.position.value(),self.name.text()]
+        J.sync_joints(data)
+        pos,cuts=J.compute(data,dims)
+        shape=J.panel_shape(data,dims,name,pos,cuts)
+        if self.target:self.ghost([name])
+        self.drawShape(shape,(.94,.62,.25),.8)
+        self.dimension(shape.BoundBox.Center,'XYZ'[i],self.mm)
+        self.handles(shape.BoundBox.Center,[self.mm if j==i else None for j in range(3)])
+        if self.first:
+            self.input.bounds=(0,dims[0],0,dims[1],0,dims[2])
+            self.input.view('iso')
+            self.first=False
+        self.info.setText(' × '.join(f'{n:g}' for n in dims[:3])+' mm   ·   '+f'{"XYZ"[i]} = {offset:.2f} mm')
+
+    def commit(self):
+        self.obj=J.update(self.w.d,target=self.target,panel=(self.axis.currentIndex(),self.position.value(),self.name.text()))
+        self.accept()
 
 def edit(w,o=None):
     require(w)
     dlg=Editor(w,o)
     if dlg.exec():finish(w,dlg.obj)
-    dlg.deleteLater()
 
 def explode(w,on):
     p=require(w)

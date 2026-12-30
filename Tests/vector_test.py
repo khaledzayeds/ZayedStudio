@@ -26,7 +26,7 @@ def run(w):
         errors=[]
         started=time.perf_counter()
         def press():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             if isinstance(dlg,W.QProgressDialog):
                 C.QTimer.singleShot(100,press)
                 return
@@ -96,7 +96,7 @@ def run(w):
                 if source:
                     assert largest.isVisible() and not largest.isChecked()
                     shot('PartsCut' if cut else 'PartsExtrude',d)
-                T.mouseClick(d.findChild(W.QPushButton,'action'),Q.LeftButton)
+                T.mouseClick(d.apply,Q.LeftButton)
             action('Cut' if cut else 'Extrude',confirm)
             o=w.item()
             assert V.feature(o)

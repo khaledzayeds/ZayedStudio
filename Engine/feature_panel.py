@@ -1,6 +1,6 @@
 """One tool at a time, with screen-space controls attached to model points."""
 from PySide6 import QtWidgets as W,QtCore as C,QtGui as G
-from vtkmodules.vtkRenderingCore import vtkTextActor
+from vtkmodules.vtkRenderingCore import vtkTextActor,vtkCellPicker
 from studio_view import actor,strokes
 
 Q=C.Qt
@@ -14,6 +14,9 @@ class Panel(W.QWidget):
         self.overlays=[]
         self.callouts=[]
         self.hits=[]
+        self.axes=[]
+        self.arrowHits=[]
+        self.drag=None
         self.mark=None
         self.timer=C.QTimer(self)
         self.timer.setSingleShot(True)
@@ -68,14 +71,36 @@ class Panel(W.QWidget):
         if box.isEnabled():
             value=box.specialValueText() if box.specialValueText() and box.value()==box.minimum() else f'{box.value():g}'
             if self.w.ar:
-                label={'عرض':'W','عمق':'D','زاوية':'°','نصف القطر':'R'}.get(label,'')
+                label={'عرض':'W','عمق':'D','زاوية':'°','نصف القطر':'R'}.get(label,label if label.isascii() else '')
                 if value==box.specialValueText():value='ALL'
             self.callouts.append((point,label+'  '+value,box,dx,dy))
+
+    def handles(self,point,fields,directions=None):
+        import FreeCAD as A
+        if directions is None:directions=(A.Vector(1,0,0),A.Vector(0,1,0),A.Vector(0,0,1))
+        self.axes=[(point,direction,f,i) for i,(direction,f) in enumerate(zip(directions,fields))
+                   if f is not None and f.isEnabled()]
+
+    def arrows(self,notes):
+        self.arrowHits=[]
+        for origin,direction,field,i in self.axes:
+            x,y=notes.project(origin)
+            u,v=notes.project(origin+direction)
+            a,b=u-x,v-y
+            scale=(a*a+b*b)**.5
+            if scale<.001:continue
+            dx,dy=a/scale,b/scale
+            p,q=x+dx*64,y+dy*64
+            color=((1,.37,.27),(.45,.98,.38),(.37,.7,1))[i]
+            notes.poly([[(x,y),(p,q)],[(p-11*dx+6*dy,q-11*dy-6*dx),(p,q),
+                                         (p-11*dx-6*dy,q-11*dy+6*dx)]],color,3)
+            self.arrowHits.append((p,q,dx/scale,dy/scale,field))
 
     def annotate(self,notes):
         self.hits=[]
         if not self.ready:return
         width,height=self.input.GetRenderWindow().GetSize()
+        self.arrows(notes)
         for point,label,target,dx,dy in self.callouts:
             a,b=notes.project(point)
             if not (0<=a<=width and 0<=b<=height):continue
@@ -103,8 +128,25 @@ class Panel(W.QWidget):
             self.hits.append((x,y,half,target))
 
     def eventFilter(self,obj,event):
+        if obj is self.input and self.drag and event.type() in (C.QEvent.MouseMove,C.QEvent.MouseButtonRelease):
+            u,v,a,b,field,initial=self.drag
+            x,y=obj.xy(event.position())
+            value=initial+(x-u)*a+(y-v)*b
+            if event.modifiers() & Q.ShiftModifier:value=round(value)
+            if event.type()==C.QEvent.MouseButtonRelease:
+                self.drag=None
+                obj.unsetCursor()
+            field.setValue(value)
+            if self.drag is None and self.timer.isActive():self.preview()
+            return True
         if obj is self.input and event.type()==C.QEvent.MouseButtonPress and event.button()==Q.LeftButton:
             x,y=obj.xy(event.position())
+            for p,q,a,b,field in self.arrowHits:
+                if (x-p)**2+(y-q)**2<=144:
+                    self.drag=(x,y,a,b,field,field.value())
+                    obj.start=None
+                    obj.setCursor(Q.ClosedHandCursor)
+                    return True
             for u,v,h,target in self.hits:
                 if abs(x-u)<=h and abs(y-v)<=13:
                     if isinstance(target,int):self.toggle(target)
@@ -124,6 +166,8 @@ class Panel(W.QWidget):
         return super().eventFilter(obj,event)
 
     def clearPreview(self):
+        self.axes.clear()
+        self.arrowHits.clear()
         for item in self.overlays:self.input.r.RemoveActor(item)
         self.overlays.clear()
         self.callouts.clear()
@@ -147,6 +191,7 @@ class Panel(W.QWidget):
 
     def unmount(self):
         w=self.w
+        w.v.unsetCursor()
         self.ready=False
         self.timer.stop()
         self.clearPreview()
@@ -187,12 +232,18 @@ class PreviewPanel(Panel):
     def exec(self):
         self.accepted=False
         self.loop=C.QEventLoop()
-        self.mount()
+        saved=self.input.cam.NewInstance()
+        saved.DeepCopy(self.input.cam)
+        bounds=self.input.bounds
         try:
+            self.mount()
             self.preview()
             self.loop.exec()
         finally:
-            self.unmount()
+            if self.ready:self.unmount()
+            if not self.accepted:
+                self.input.cam.DeepCopy(saved)
+                self.input.bounds=bounds
             self.input.showResult()
         return self.accepted
 
@@ -200,16 +251,18 @@ class PreviewPanel(Panel):
 
     def accept(self):
         self.accepted=True
+        self.hide()
         self.loop.quit()
 
     def reject(self):
+        self.hide()
         self.loop.quit()
 
     def queue(self,*_):
         self.apply.setEnabled(False)
         self.callouts.clear()
         self.hits.clear()
-        self.timer.start(85)
+        if not self.timer.isActive() or not self.drag:self.timer.start(40 if self.drag else 85)
 
     def preview(self):
         self.callouts.clear()
@@ -221,3 +274,144 @@ class PreviewPanel(Panel):
             self.input.showResult()
             self.info.setText(str(exc)[:180])
             self.apply.setEnabled(False)
+
+class PickPanel(PreviewPanel):
+    """Pick from real source actors, never from the transient preview mesh."""
+    colors=((1,.62,.14),(.12,.95,.82),(.48,.69,1),(.98,.45,.67))
+
+    def setup(self,title):
+        outer=super().setup(title)
+        self.ok=self.apply
+        nav=W.QHBoxLayout()
+        outer.addLayout(nav)
+        for label,key in [('ISO','iso'),('Top/علوي','top'),('Front/أمامي','front'),('Fit/احتواء','fit')]:
+            button=self.w.button(nav,label,lambda key=key:self.frameView(key))
+            button.setMinimumWidth(0)
+            button.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Fixed)
+        scroll=W.QScrollArea()
+        scroll.setWidgetResizable(True)
+        outer.addWidget(scroll,1)
+        page=W.QWidget()
+        scroll.setWidget(page)
+        self.info.setMinimumHeight(42)
+        outer.addWidget(self.info)
+        self.selectors=[]
+        self.active=0
+        self.sources=None
+        self.hoverKey=None
+        self.hoverLine=None
+        self.hoverTimer=C.QTimer(self)
+        self.hoverTimer.setSingleShot(True)
+        self.hoverTimer.timeout.connect(self.hover)
+        self.body=W.QVBoxLayout(page)
+        self.body.setContentsMargins(3,4,6,4)
+        self.body.setAlignment(Q.AlignTop)
+        return self.body
+
+    def frameView(self,key):
+        v=self.input
+        v.view(key)
+        objects=[*v.items,*v.solidPreview,*self.overlays]
+        boxes=[a.GetBounds() for a in objects if a.GetVisibility() and a.GetBounds() and a.GetBounds()[0]<=a.GetBounds()[1]]
+        if boxes:
+            bounds=tuple((min if i%2==0 else max)(b[i] for b in boxes) for i in range(6))
+            v.r.ResetCamera(bounds)
+            v.cam.SetParallelScale(v.cam.GetParallelScale()*1.1)
+        v.draw()
+
+    def mount(self):
+        super().mount()
+        if self.sources is not None:self.input.rebuild(self.sources)
+
+    def unmount(self):
+        self.dropHover()
+        super().unmount()
+        if self.sources is not None and not self.accepted:self.w.refresh()
+
+    def dropHover(self):
+        self.hoverTimer.stop()
+        if self.hoverLine is not None:
+            self.input.r.RemoveActor(self.hoverLine)
+            self.hoverLine=self.hoverKey=None
+            self.input.draw()
+
+    def eventFilter(self,obj,event):
+        if obj is self.input and hasattr(self,'candidate'):
+            if event.type()==C.QEvent.MouseMove and not event.buttons() and not self.drag:
+                self.hoverPos=event.position()
+                self.hoverTimer.start(70)
+            elif event.type() in (C.QEvent.Leave,C.QEvent.MouseButtonPress,C.QEvent.Wheel):
+                self.dropHover()
+        return super().eventFilter(obj,event)
+
+    def hover(self):
+        if not self.ready:return
+        v=self.input
+        picker=vtkCellPicker()
+        picker.SetTolerance(.002)
+        picker.Pick(*v.xy(self.hoverPos),0,v.r)
+        name=v.items.get(picker.GetActor())
+        if not name or not self.sources:
+            self.dropHover()
+            return
+        try:
+            ref=self.candidate(name,picker.GetPickPosition())
+            if not ref:
+                self.dropHover()
+                return
+            obj,key=ref
+            if (name,key)==self.hoverKey:return
+            self.dropHover()
+            shape=obj.Shape.getElement(key) if key else obj.Shape
+            edges=shape.OuterWire.Edges if shape.ShapeType=='Face' else shape.Edges
+            line=strokes([[tuple(p) for p in e.discretize(Deflection=.1)] for e in edges],(1,.87,.26))
+            line.GetProperty().SetLineWidth(5)
+            line.PickableOff()
+            self.hoverLine=line
+            self.hoverKey=(name,key)
+            v.r.AddActor(line)
+            v.draw()
+        except (RuntimeError,ValueError,AttributeError):self.dropHover()
+
+    def selector(self,layout,label):
+        i=len(self.selectors)
+        button=self.w.button(layout,label,lambda:self.activate(i))
+        button.setCheckable(True)
+        self.selectors.append(button)
+        self.activate(self.active)
+        return button
+
+    def activate(self,i):
+        self.active=i
+        for j,b in enumerate(self.selectors):b.setChecked(i==j)
+
+    def markShape(self,shape,i,fill=False):
+        color=self.colors[i%len(self.colors)]
+        line=strokes([[tuple(p) for p in e.discretize(Deflection=.08)] for e in shape.Edges],color)
+        line.GetProperty().SetLineWidth(4)
+        marks=[line]
+        if fill:
+            pts,tri=shape.tessellate(.08)
+            face=actor([tuple(p) for p in pts],tri,color)
+            face.GetProperty().SetOpacity(.67)
+            face.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
+            face.GetMapper().SetRelativeCoincidentTopologyPolygonOffsetParameters(-2,-2)
+            marks.append(face)
+        for item in marks:
+            item.PickableOff()
+            self.input.r.AddActor(item)
+            self.overlays.append(item)
+
+    def preview(self,*_):
+        if not self.ready:return
+        self.timer.stop()
+        self.clearPreview()
+        super().preview()
+
+    def swapIfNeeded(self,boxes,index,name):
+        other=1-index
+        if boxes[other].currentData()==name:
+            with C.QSignalBlocker(boxes[other]):
+                boxes[other].setCurrentIndex(boxes[other].findData(boxes[index].currentData()))
+            return True
+        return False

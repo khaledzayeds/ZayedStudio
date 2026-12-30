@@ -28,26 +28,41 @@ class Panel:
         data=config(p)
         pos,cuts=compute(data,vals)
         name=o.Name
-        i=data['boards'][name][0]
-        size=vals[:3]
-        t=size[i]=vals[3]
-        base=[0.,0.,0.]
-        base[i]=pos[name]
-        shape=Part.makeBox(*size,A.Vector(*base))
-        tools=[]
-        for j,x,k,lo,hi in cuts[name]:
-            dims=[0.,0.,0.]
-            at=base.copy()
-            at[i]-=1
-            dims[i]=t+2
-            at[j]=x
-            dims[j]=t
-            at[k]=lo
-            dims[k]=hi-lo
-            tools.append(Part.makeBox(*dims,A.Vector(*at)))
-        if tools:shape=shape.cut(tools).removeSplitter()
-        if len(shape.Solids)!=1 or not shape.isValid():raise ValueError('Disconnected panel')
-        o.Shape=shape.Solids[0]
+        o.Shape=panel_shape(data,vals,name,pos,cuts)
+
+def panel_shape(data,vals,name,pos,cuts):
+    i=data['boards'][name][0]
+    size=vals[:3]
+    t=size[i]=vals[3]
+    base=[0.,0.,0.]
+    base[i]=pos[name]
+    shape=Part.makeBox(*size,A.Vector(*base))
+    tools=[]
+    for j,x,k,lo,hi in cuts[name]:
+        dims=[0.,0.,0.]
+        at=base.copy()
+        at[i]-=1
+        dims[i]=t+2
+        at[j]=x
+        dims[j]=t
+        at[k]=lo
+        dims[k]=hi-lo
+        tools.append(Part.makeBox(*dims,A.Vector(*at)))
+    if tools:shape=shape.cut(tools).removeSplitter()
+    if len(shape.Solids)!=1 or not shape.isValid():raise ValueError('Disconnected panel')
+    return shape.Solids[0]
+
+def sync_joints(data,joins=None):
+    boards=data["boards"]
+    old=data['joints']
+    old.update(joins or {})
+    data['joints']={}
+    for a,b in combinations(boards,2):
+        if boards[a][0]==boards[b][0]:continue
+        choices=types(boards[a],boards[b])
+        k=key(a,b)
+        data['joints'][k]=old[k] if old.get(k) in choices else choices[0]
+
 
 def create():
     d=A.newDocument('PanelAssembly')
@@ -84,14 +99,7 @@ def update(d,vals=None,target=None,panel=None,joins=None,remove=False):
                 target.Proxy=Panel()
             target.Label=label.strip() or target.Name
             boards[target.Name]=[axis,pct,target.Label]
-        old=data['joints']
-        old.update(joins or {})
-        data['joints']={}
-        for a,b in combinations(boards,2):
-            if boards[a][0]==boards[b][0]:continue
-            choices=types(boards[a],boards[b])
-            k=key(a,b)
-            data['joints'][k]=old[k] if old.get(k) in choices else choices[0]
+        sync_joints(data,joins)
         compute(data,vals or values(p))
         if vals:
             for k,v in zip(FIELDS,vals):setattr(p,k,v)

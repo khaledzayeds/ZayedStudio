@@ -20,7 +20,7 @@ def run(w):
         errors = []
 
         def interact():
-            dlg = W.QApplication.activeModalWidget()
+            dlg = W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 assert isinstance(dlg, joint_preview.Motion)
                 for i, case in enumerate(('Selected', 'Wheel', 'Hinge', 'Drawer')):

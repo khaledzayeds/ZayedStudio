@@ -3,19 +3,20 @@ from contextlib import ExitStack
 from PySide6 import QtCore as C, QtWidgets as W
 import joint_lab as lab
 import face_mate as mates
-import workspace_ui
+from feature_panel import PickPanel
 
 
-class Motion(W.QDialog):
+class Motion(PickPanel):
     def __init__(self, w):
         super().__init__(w)
         self.w = w
         self.session = ExitStack()
         self.doc = None
         t = w.t
-        self.setWindowTitle(t('Joint preview/معاينة الحركة'))
-        self.setFixedWidth(285)
-        layout = workspace_ui.tool_layout(self, 'Joint preview')
+        layout=self.setup('Joint preview/معاينة الحركة')
+        self.apply.hide()
+        self.cancel.setText(t('Close/إغلاق'))
+        self.hint=t('Temporary preview • drag sliders to move/معاينة مؤقتة • اسحب المؤشرات لتحريك القطع')
         self.choice = W.QComboBox()
         layout.addWidget(self.choice)
         self.mate = w.item()
@@ -36,11 +37,10 @@ class Motion(W.QDialog):
             layout.addWidget(label)
             layout.addWidget(control)
             control.valueChanged.connect(self.refresh)
-        self.info = W.QLabel()
-        self.info.setWordWrap(True)
-        layout.addWidget(self.info)
-        w.button(layout, 'Close/إغلاق', self.reject)
         self.choice.currentIndexChanged.connect(self.reset)
+
+    def commit(self):self.reject()
+    def preview(self):self.reset()
 
     def reset(self):
         self.doc = None
@@ -97,13 +97,10 @@ def show(w):
     dlg.bounds = v.bounds
     camera = v.cam.NewInstance()
     camera.DeepCopy(v.cam)
-    dlg.move(w.mapToGlobal(C.QPoint(w.width()-305, 100)))
     try:
-        dlg.reset()
         dlg.exec()
     finally:
         dlg.session.close()
         v.bounds = dlg.bounds
         v.cam.DeepCopy(camera)
         v.showResult()
-        dlg.deleteLater()

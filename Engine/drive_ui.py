@@ -3,12 +3,12 @@ from contextlib import ExitStack
 from PySide6 import QtCore as C, QtWidgets as W
 import face_mate as F
 import joint_drive as D
-import workspace_ui
+from feature_panel import PickPanel
 import drive_drag
 import Part
 
 
-class Drive(W.QDialog):
+class Drive(PickPanel):
     def __init__(self, w, mate):
         super().__init__(w)
         self.w, self.mate = w, mate
@@ -17,9 +17,7 @@ class Drive(W.QDialog):
         self.targets = D.branch(mate)
         self.stationary = [o for o in w.visible_objects(w.d) if o not in self.targets and o.Shape.Solids]
         t = w.t
-        self.setWindowTitle(t('Drive joint/تحريك المفصل'))
-        self.setFixedWidth(322)
-        layout = workspace_ui.tool_layout(self, 'Joint preview')
+        layout=self.setup('Drive joint/تحريك المفصل')
         layout.addWidget(W.QLabel(mate.Label))
         self.kind = W.QComboBox()
         layout.addWidget(self.kind)
@@ -69,23 +67,15 @@ class Drive(W.QDialog):
                 row.addWidget(field)
                 field.valueChanged.connect(self.refresh)
             self.other.currentIndexChanged.connect(self.select_second)
-        self.info = W.QLabel()
-        self.info.setWordWrap(True)
-        layout.addWidget(self.info)
-        self.ok = w.button(layout, 'Apply/تطبيق', self.accept, 'action')
-        w.button(layout, 'Cancel/إلغاء', self.reject)
         self.kind.currentIndexChanged.connect(self.reset)
         self.surface = drive_drag.Surface(self)
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        self.surface.fit()
-        self.surface.show()
+    def preview(self):
+        self.reset()
 
-    def moveEvent(self, event):
-        super().moveEvent(event)
-        if hasattr(self,'surface'):
-            self.surface.fit()
+    def eventFilter(self,obj,event):
+        if super().eventFilter(obj,event):return True
+        return self.surface.route(event) if obj is self.input else False
 
     def select_second(self, index):
         child = self.targets[index]
@@ -122,6 +112,7 @@ class Drive(W.QDialog):
         if self.doc is None:
             return
         self.ok.setEnabled(False)
+        self.callouts.clear()
         limits = [x.value() for x in self.limits]
         for i, bar in enumerate(self.bars):
             lo, hi = limits[2*i:2*i+2]
@@ -136,12 +127,16 @@ class Drive(W.QDialog):
             self.w.v.showResult(Part.makeCompound([s for _,s in shapes]), [o.Name for o,_ in shapes])
             D.check_position(shapes, self.stationary, self.extra)
             self.info.setText(self.w.t('Clear at this position · moving parts/الوضع الحالي بلا تداخل · قطع متحركة')+' '+str(len(shapes)))
+            center=shapes[0][1].BoundBox.Center
+            self.dimension(center,'Angle',self.values[0],100,80)
+            self.dimension(center,'Travel',self.values[1],100,-80)
+            self.w.v.draw()
             self.ok.setEnabled(True)
         except Exception as exc:
             self.w.v.showResult()
             self.info.setText(str(exc))
 
-    def accept(self):
+    def commit(self):
         self.refresh()
         if self.ok.isEnabled():
             try:
@@ -160,15 +155,8 @@ def show(w):
     if w.v.mode or w.v.solidPreview or w.pencil.active:
         raise ValueError(w.t('Finish the current tool first/أنه العملية الحالية أولاً'))
     dlg = Drive(w, mate)
-    dlg.move(w.mapToGlobal(C.QPoint(w.width()-340, 85)))
-    try:
-        dlg.reset()
-        accepted = dlg.exec()
-    finally:
-        dlg.surface.hide()
-        dlg.session.close()
-        w.v.showResult()
-        dlg.deleteLater()
+    try:accepted=dlg.exec()
+    finally:dlg.session.close()
     if accepted:
         D.commit(*dlg.args, dlg.poses, dlg.stationary, dlg.extra)
         w.changed(mate)

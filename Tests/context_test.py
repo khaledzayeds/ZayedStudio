@@ -36,8 +36,10 @@ def run(w):
         assert dlg.ok.isEnabled(),dlg.info.text()
         click(dlg.ok)
     def insert(dlg):
-        dlg.findChildren(W.QDoubleSpinBox)[0].setValue(180)
-        click(next(b for b in dlg.findChildren(W.QPushButton) if b.text()=='Insert'))
+        assert dlg.arrowHits and dlg.overlays
+        dlg.fields[0].setValue(180)
+        T.qWait(320)
+        click(dlg.apply)
     try:
         w.new()
         w.ribbon(1)

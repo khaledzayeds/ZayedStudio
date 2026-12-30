@@ -17,13 +17,14 @@ def run(w):
             assert len(volumes)>1
             errors=[]
             def select():
-                dlg=W.QApplication.activeModalWidget()
+                dlg=w.edgeEditor
                 try:
                     box=next(b for b in dlg.findChildren(W.QCheckBox) if b.text()=='Keep largest solid only')
                     assert box.isVisible() and not box.isChecked()
                     T.mouseClick(box,C.Qt.LeftButton,pos=C.QPoint(9,box.height()//2))
                     assert box.isChecked()
-                    T.mouseClick(dlg.findChild(W.QPushButton,'action'),C.Qt.LeftButton)
+                    assert dlg.overlays and dlg.apply.isEnabled(),dlg.info.text()
+                    T.mouseClick(dlg.apply,C.Qt.LeftButton)
                 except Exception:
                     errors.append(traceback.format_exc())
                     if dlg:dlg.reject()

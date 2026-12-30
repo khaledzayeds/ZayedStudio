@@ -20,7 +20,7 @@ def run(w):
         def attach(base,moving,angle,edit=False):
             errors=[]
             def fill():
-                dlg=W.QApplication.activeModalWidget()
+                dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
                 try:
                     assert isinstance(dlg,mate_ui.Editor)
                     if not edit:

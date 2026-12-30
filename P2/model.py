@@ -34,6 +34,8 @@ def transaction(d,label,source=None):
                 body=owner(source)
                 if body:targets.extend([body,*body.InListRecursive])
         for obj in set(targets):
+            if hasattr(obj,'SectionLinks') and 'Invalid' in obj.State:
+                raise ValueError(obj.Label+' • '+obj.getStatusString())
             if (hasattr(obj,'TabEdge') or hasattr(obj,'JointSource')) and ('Invalid' in obj.State or
                     (obj.Shape.isNull() and not (getattr(obj,'Side',None)==2 and obj.JointSource.Suppressed))):
                 raise ValueError(obj.Label+' • '+obj.getStatusString())

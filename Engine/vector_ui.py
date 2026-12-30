@@ -332,43 +332,79 @@ def solid(w,s,cut,edit=None):
     if cut and not s.VectorFace:raise ValueError(w.t('Select a face before importing for Cut/اختار وش اللوح قبل الاستيراد للقطع'))
     if not edit and any(V.feature(o) for o in s.InList):
         raise ValueError(w.t('Edit the existing operation in the tree/عدّل العملية الموجودة في الشجرة'))
-    dlg=W.QDialog(w)
-    dlg.setWindowTitle(w.t('Vector Cut/قطع متجهي' if cut else 'Vector Extrude/بثق متجهي'))
-    lay=workspace_ui.tool_layout(dlg,'Cut' if cut else 'Extrude')
-    depth=w.spin(edit.Depth.Value if edit else 3,.001)
-    depth.setSuffix(' mm')
-    lay.addWidget(W.QLabel(w.t('Depth/العمق')));lay.addWidget(depth)
-    through=W.QCheckBox(w.t('Through all/نافذ'))
-    if cut:
-        through.toggled.connect(depth.setDisabled)
-        through.setChecked(edit.Through if edit else True)
-        lay.addWidget(through)
-    largest=W.QCheckBox(w.t('Keep largest solid only/احتفظ بأكبر جسم فقط'))
-    summary=W.QLabel()
-    summary.setWordWrap(True)
-    def count_parts():
-        try:spec=V.prism(s,cut,depth.value(),through.isChecked())
-        except ValueError:spec=None
-        count=len(V.parts(spec[0])) if spec else 0
-        largest.setVisible(count>1)
-        if count<=1:largest.setChecked(False)
-        summary.setVisible(count>1)
-        summary.setText(w.t('Separate solids/أجسام منفصلة')+'   × '+str(count)+'\n'+
-            w.t('Keeping only the largest removes loose pieces from the result. The sketch is preserved./اختيار أكبر جسم يستبعد باقي القطع من الناتج ويحتفظ بالاسكتش.'))
-    lay.addWidget(summary);lay.addWidget(largest)
-    largest.setChecked(bool(edit and getattr(edit,'KeepLargest',False)))
-    count_parts()
-    through.toggled.connect(count_parts)
-    w.button(lay,'Apply/تطبيق',dlg.accept,'action')
-    w.button(lay,'Cancel/إلغاء',dlg.reject)
-    try:
-        if dlg.exec():
+    from feature_panel import PickPanel
+    from studio_view import actor
+    import vector_display
+
+    class VectorOperation(PickPanel):
+        def __init__(self):
+            super().__init__(w)
+            lay=self.setup('Vector Cut/قطع متجهي' if cut else 'Vector Extrude/بثق متجهي')
+            self.depth=w.spin(edit.Depth.Value if edit else 3,.001)
+            self.depth.setSuffix(' mm')
+            lay.addWidget(W.QLabel(w.t('Depth/العمق')))
+            lay.addWidget(self.depth)
+            self.through=W.QCheckBox(w.t('Through all/نافذ'))
+            if cut:
+                self.through.toggled.connect(self.depth.setDisabled)
+                self.through.setChecked(edit.Through if edit else True)
+                lay.addWidget(self.through)
+            self.largest=W.QCheckBox(w.t('Keep largest solid only/احتفظ بأكبر جسم فقط'))
+            self.largest.setChecked(bool(edit and getattr(edit,'KeepLargest',False)))
+            lay.addWidget(self.largest)
+            self.depth.valueChanged.connect(self.queue)
+            self.through.toggled.connect(self.preview)
+            self.largest.toggled.connect(self.preview)
+            self.fitOnce=True
+
+        def render(self):
+            depth=self.depth.value()
+            through=self.through.isChecked()
+            spec=V.prism(s,cut,depth,through)
+            count=len(V.parts(spec[0])) if spec else 0
+            self.largest.setVisible(count>1)
+            if count<=1:
+                with C.QSignalBlocker(self.largest):self.largest.setChecked(False)
+            names=[s.Name]
+            if edit:names.append(edit.Name)
+            if s.VectorFace:names.append(s.VectorFace[0].Name)
+            self.ghost(names)
+            frame=V.frame(s)
+            if spec:
+                poly,height=spec
+                if self.largest.isChecked():poly=max(V.parts(poly),key=lambda p:p.area)
+                pts,cells=vector_display.mesh(poly,frame,height)
+                preview=actor(pts,cells,(.3,.83,.81))
+                preview.PickableOff()
+                self.input.r.AddActor(preview)
+                self.overlays.append(preview)
+                count=len(V.parts(poly))
+                volume=poly.area*abs(height)
+            else:
+                shape=V.build(s,cut,depth,through)
+                count=len(shape.Solids)
+                volume=shape.Volume
+                self.drawShape(shape,(.3,.83,.81))
+            self.info.setText(w.t('Solids/مجسمات')+f' × {count}   ·   {volume:.2f} mm³')
+            center=s.Shape.BoundBox.Center
+            normal=frame.Rotation.multVec(V.V(0,0,-1 if cut else 1))
+            if self.depth.isEnabled():
+                self.dimension(center,'Depth',self.depth)
+                self.handles(center,[self.depth],[normal])
+            if self.fitOnce:
+                self.frameView('iso')
+                self.fitOnce=False
+
+        def commit(self):
             W.QApplication.setOverrideCursor(Q.WaitCursor)
-            try:
-                result=V.apply(s,cut,depth.value(),through.isChecked(),edit,largest.isChecked())
-                w.changed(result);w.v.view('iso')
+            try:self.result=V.apply(s,cut,self.depth.value(),self.through.isChecked(),edit,self.largest.isChecked())
             finally:W.QApplication.restoreOverrideCursor()
-    finally:dlg.deleteLater()
+            self.accept()
+
+    dlg=VectorOperation()
+    if dlg.exec():
+        w.changed(dlg.result)
+        w.v.view('iso')
 
 def properties(w,o):
     s=o if V.sketch(o) else o.VectorProfile

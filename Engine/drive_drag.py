@@ -1,16 +1,13 @@
-"""Route viewport drags to the modal drive editor without editing the document."""
-from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
+"""Route drags on the moving branch. Leave other gestures to the canvas."""
+from PySide6 import QtCore as C
 from vtkmodules.vtkRenderingCore import vtkCellPicker
 import face_mate as F
 
 Q = C.Qt
 
 
-class Surface(W.QWidget):
-    def __init__(self, editor):
-        super().__init__(editor, Q.Tool | Q.FramelessWindowHint | Q.WindowDoesNotAcceptFocus)
-        self.setAttribute(Q.WA_TranslucentBackground)
-        self.setAttribute(Q.WA_ShowWithoutActivating)
+class Surface:
+    def __init__(self,editor):
         self.editor = editor
         self.view = editor.w.v
         self.start = None
@@ -18,16 +15,18 @@ class Surface(W.QWidget):
         frame, _ = F.reference(*base, F.axial(editor.mate))
         self.axis = frame.Rotation.multVec(F.V(0,0,1))
 
-    def fit(self):
-        pos = self.view.mapToGlobal(C.QPoint())
-        width = min(self.view.width(), self.editor.frameGeometry().left()-pos.x())
-        self.setGeometry(pos.x(),pos.y(),max(1,width),self.view.height())
-
-    def paintEvent(self, event):
-        # Nonzero alpha keeps the glass surface hit-testable on Windows.
-        p = G.QPainter(self)
-        p.fillRect(self.rect(), G.QColor(0,0,0,1))
-        p.end()
+    def route(self,event):
+        if event.type()==C.QEvent.MouseButtonPress:
+            self.mousePressEvent(event)
+            return self.start is not None
+        if self.start is not None:
+            if event.type()==C.QEvent.MouseMove:
+                self.mouseMoveEvent(event)
+                return True
+            if event.type()==C.QEvent.MouseButtonRelease:
+                self.mouseReleaseEvent(event)
+                return True
+        return False
 
     def mousePressEvent(self, event):
         v = self.view
@@ -47,7 +46,7 @@ class Surface(W.QWidget):
         self.initial = [f.value() for f in self.editor.values]
         self.turn = self.editor.kind.currentData()=='Revolute' or (
             self.editor.kind.currentData()=='Cylindrical' and bool(event.modifiers() & Q.ShiftModifier))
-        self.setCursor(Q.ClosedHandCursor)
+        self.view.setCursor(Q.ClosedHandCursor)
 
     def mouseMoveEvent(self, event):
         if self.start is None:
@@ -68,4 +67,4 @@ class Surface(W.QWidget):
         if self.start is not None:
             self.mouseMoveEvent(event)
             self.start = None
-            self.unsetCursor()
+            self.view.unsetCursor()

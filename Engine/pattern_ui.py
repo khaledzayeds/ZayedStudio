@@ -1,5 +1,5 @@
 from PySide6 import QtWidgets as W,QtCore as C
-import model as M,body_pattern as P,body_ops as BO,wood
+import body_pattern as P,body_ops as BO,wood
 
 LABELS={'Move':'Move • Rotate/تحريك وتدوير','Mirror':'Mirror/انعكاس',
         'Instance':'Linked copy/نسخة مرتبطة',
@@ -9,23 +9,22 @@ NAMES={'Delta':'Step XYZ • mm/الخطوة XYZ مم','RowStep':'Row step XYZ �
        'UseCenter':'Use body center/استخدم مركز الجسم','Offset':'Plane position • mm/موضع المستوى مم',
        'Keep':'Include original/احتفظ بالأصل','Count':'Total incl. original/العدد شامل الأصل','Rows':'Rows/الصفوف'}
 
-class Editor(W.QDialog):
+from feature_panel import PickPanel
+
+class Editor(PickPanel):
     def __init__(self,w,mode,choices,src,edit):
         super().__init__(w)
         self.w,self.mode,self.edit=w,mode,edit
-        self.setWindowTitle(w.t(LABELS[mode]))
-        self.setFixedWidth(318)
-        from workspace_ui import tool_layout
-        lay=tool_layout(self,mode)
+        lay=self.setup(LABELS[mode])
+        self.sources=choices
+        self.fitOnce=True
+        self.hint=w.t('Select a body on the model • click a dimension to edit/اختار الجسم من المشهد • اضغط المقاس لتعديله')
         self.combo=W.QComboBox()
         for o in choices:self.combo.addItem(o.Label,o.Name)
         self.combo.setCurrentIndex(choices.index(src))
         self.combo.setEnabled(not edit)
         lay.addWidget(self.combo)
         self.fields={}
-        self.timer=C.QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.preview)
         b=src.Shape.BoundBox
         other=next((o for o in choices if o!=src),None)
         center=other.Shape.BoundBox.Center if other else P.V()
@@ -73,13 +72,11 @@ class Editor(W.QDialog):
                 line.addWidget(box)
                 self.fields[key]=box
             lay.addLayout(line)
-        self.info=W.QLabel()
-        self.info.setWordWrap(True)
-        lay.addWidget(self.info)
-        self.apply=w.button(lay,'Apply/تطبيق',self.commit,'action')
-        w.button(lay,'Cancel/إلغاء',self.reject)
         self.combo.currentIndexChanged.connect(self.schedule)
-        self.preview()
+
+    def pick(self,name,point):
+        index=self.combo.findData(name)
+        if index>=0 and not self.edit:self.combo.setCurrentIndex(index)
 
     def args(self):
         c={}
@@ -91,10 +88,9 @@ class Editor(W.QDialog):
         return self.w.d.getObject(self.combo.currentData()),self.mode,c
 
     def schedule(self,*_):
-        self.apply.setEnabled(False)
-        self.timer.start(110)
+        self.queue()
 
-    def preview(self):
+    def render(self):
         v=self.w.v
         v.showResult()
         self.apply.setEnabled(False)
@@ -103,18 +99,24 @@ class Editor(W.QDialog):
             for box in self.fields.get('Pivot',[]):box.setEnabled(not c['UseCenter'])
             for box in self.fields.get('RowStep',[]):box.setEnabled(c['Rows']>1)
             shape=P.build(src,mode,c)
-            hide=[src.Tip.Name if src.TypeId==M.BODY else src.Name]
-            if mode=='Instance':hide=[]
-            if self.edit:hide=[self.edit.Name] if self.edit.Visibility else list(v.items.values())
-            v.showResult(shape,hide)
+            self.ghost([src.Name])
+            for actor,_ in self.original:actor.GetProperty().SetOpacity(.4 if mode=='Instance' else .15)
+            v.showResult(shape)
             b=shape.BoundBox
+            if 'Delta' in self.fields:self.handles(b.Center,self.fields['Delta'])
+            for i,field in enumerate(self.fields.get('Delta',[])):
+                self.dimension(b.Center,'XYZ'[i],field,105,86-i*36)
+            for key in ('Offset','Degrees'):
+                if key in self.fields:self.dimension(b.Center,key,self.fields[key],-100,70)
             bounds=(b.XMin,b.XMax,b.YMin,b.YMax,b.ZMin,b.ZMax)
-            v.r.ResetCamera(tuple((min if i%2==0 else max)(n,v.bounds[i]) for i,n in enumerate(bounds)))
+            if self.fitOnce:
+                v.r.ResetCamera(tuple((min if i%2==0 else max)(n,v.bounds[i]) for i,n in enumerate(bounds)))
+                self.fitOnce=False
             v.draw()
             self.info.setText(self.w.t('Solids/مجسمات')+' × %d   •   %.2f × %.2f × %.2f mm'%(
                 len(shape.Solids),b.XLength,b.YLength,b.ZLength))
             self.apply.setEnabled(True)
-        except Exception as e:self.info.setText(str(e)[:180])
+        except Exception:raise
 
     def commit(self):
         self.obj=P.apply(*self.args(),edit=self.edit)
@@ -130,8 +132,6 @@ def open_editor(w,mode,edit=None):
     old=cam.NewInstance()
     old.DeepCopy(cam)
     dlg=Editor(w,mode,choices,src,edit)
-    offset=8 if w.inspector.x()<w.split.width()//2 else w.inspector.width()-dlg.width()-8
-    dlg.move(w.inspector.mapToGlobal(C.QPoint(offset,0)))
     try:
         accepted=dlg.exec()
     finally:
@@ -139,7 +139,6 @@ def open_editor(w,mode,edit=None):
         w.v.showResult()
         cam.DeepCopy(old)
         w.v.draw()
-        dlg.deleteLater()
     if accepted:
         w.changed(dlg.obj)
         w.v.view('fit')

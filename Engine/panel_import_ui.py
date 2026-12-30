@@ -2,22 +2,10 @@
 import json
 from PySide6 import QtWidgets as W, QtCore as C, QtGui as G
 import vector_panels as P
-import workspace_ui
-
-
-class Coordinate(W.QLineEdit):
-    def __init__(self,value):
-        super().__init__()
-        validator=G.QDoubleValidator(-1e6,1e6,6,self)
-        validator.setNotation(G.QDoubleValidator.StandardNotation)
-        validator.setLocale(C.QLocale.c())
-        self.setValidator(validator)
-        self.setLayoutDirection(C.Qt.LeftToRight)
-        self.setText(f'{value:.6f}'.rstrip('0').rstrip('.'))
-
-    def value(self):
-        return float(self.text())
-
+from feature_panel import PickPanel
+from studio_view import actor
+from vtkmodules.vtkCommonMath import vtkMatrix4x4
+import vector_display
 
 def icon(data):
     image=G.QPixmap(100,88)
@@ -36,64 +24,109 @@ def icon(data):
     return G.QIcon(image)
 
 
-class Panels(W.QDialog):
+class Panels(PickPanel):
     def __init__(self,w,parts,edit=None):
         super().__init__(w)
         t=w.t
-        self.setWindowTitle(t('Place panel/موضع اللوح' if edit else 'Panels from drawing/ألواح من رسم'))
-        self.resize(925,340 if edit else 570)
-        lay=workspace_ui.tool_layout(self,'Extrude')
-        lay.addWidget(W.QLabel(t('XYZ = centre of the profile bounds on the sketch plane · XY → +Z, XZ → −Y, YZ → +X/الإحداثيات لمركز حدود الرسم على مستوى الاسكتش · XY → +Z, XZ → −Y, YZ → +X')))
-        if not edit:
-            row=W.QHBoxLayout()
-            lay.addLayout(row)
-            self.thickness=w.spin(3,.01)
-            self.wood=W.QCheckBox(t('Birch/خشب بتولا'))
-            row.addWidget(W.QLabel(t('Thickness · mm/سمك · مم')))
-            row.addWidget(self.thickness)
-            row.addWidget(self.wood)
-            row.addStretch()
-            row.addWidget(W.QLabel(str(len(parts))+t(' closed profiles/ محيط خارجي')))
-        table=W.QTableWidget(len(parts),7)
-        table.setHorizontalHeaderLabels([t('Size/المقاس'),t('Part/قطعة'),t('Plane/مستوى'),'X','Y','Z','°'])
-        table.setIconSize(C.QSize(50,44))
-        table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
-        table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
-        table.horizontalHeader().setSectionResizeMode(0,W.QHeaderView.ResizeToContents)
-        lay.addWidget(table,1)
+        self.edit=edit
+        lay=self.setup('Place panel/موضع اللوح' if edit else 'Panels from drawing/ألواح من رسم')
+        self.hint=t('Click a panel • drag a coloured arrow • Shift rounds to mm/اختار اللوح واسحب السهم الملون • Shift للتقريب')
+        self.first=True
         self.rows=[]
+        self.meshes=[]
+        self.existing=[o for o in edit.InList if P.V.feature(o)] if edit else []
+        self.thickness=w.spin(self.existing[0].Depth.Value if self.existing else 3,.01)
+        self.wood=W.QCheckBox(t('Birch/خشب بتولا'))
+        if not edit:
+            lay.addWidget(W.QLabel(t('Thickness · mm/السمك مم')))
+            lay.addWidget(self.thickness)
+            lay.addWidget(self.wood)
+        self.thickness.valueChanged.connect(self.queue)
+        self.parts=W.QComboBox()
+        self.parts.setIconSize(C.QSize(44,38))
+        self.parts.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        lay.addWidget(self.parts)
+        self.stack=W.QStackedWidget()
+        lay.addWidget(self.stack)
         for i,data in enumerate(parts):
-            table.setRowHeight(i,54)
-            table.setItem(i,0,W.QTableWidgetItem(icon(data),'%.2f × %.2f'%(data['width'],data['height'])))
-            label=W.QLineEdit(edit.Label if edit else 'Panel %02d'%(i+1))
+            name=edit.Label if edit else 'Panel %02d'%(i+1)
+            self.parts.addItem(icon(data),name)
+            page=W.QWidget()
+            form=W.QFormLayout(page)
+            form.setContentsMargins(0,4,0,4)
+            self.stack.addWidget(page)
+            label=W.QLineEdit(name)
             label.setReadOnly(bool(edit))
+            label.textChanged.connect(lambda value,index=i:self.parts.setItemText(index,value))
             plane=W.QComboBox()
             plane.addItems(['XY','XZ','YZ'])
             plane.setCurrentText(edit.VectorPlane if edit else 'XY')
-            table.setCellWidget(i,1,label)
-            table.setCellWidget(i,2,plane)
+            plane.currentIndexChanged.connect(self.queue)
+            form.addRow(t('Part/قطعة'),label)
+            form.addRow(t('Plane/مستوى'),plane)
             coords=P.M.plane_frame(plane.currentText()).multVec(P.A.Vector(data['x'],data['y'],edit.PlaneOffset if edit else 0))
             fields=[]
-            for j,value in enumerate([*coords,data['angle']]):
-                field=Coordinate(value)
-                table.setCellWidget(i,j+3,field)
+            for key,value in zip('XYZ°',(*coords,data['angle'])):
+                field=w.spin(0)
+                field.setDecimals(6)
+                field.setValue(value)
+                field.valueChanged.connect(self.queue)
+                form.addRow(key,field)
                 fields.append(field)
             self.rows.append((data,label,plane,fields))
-        row=W.QHBoxLayout()
-        lay.addLayout(row)
-        self.ok=w.button(row,'Apply/تطبيق',self.accept,'action')
-        w.button(row,'Cancel/إلغاء',self.reject)
-        for _,_,_,fields in self.rows:
-            for field in fields:field.textChanged.connect(self.check)
-        self.check()
-
-    def check(self):
-        self.ok.setEnabled(all(f.hasAcceptableInput() for _,_,_,fields in self.rows for f in fields))
+        self.parts.currentIndexChanged.connect(self.stack.setCurrentIndex)
+        self.parts.currentIndexChanged.connect(self.preview)
+        self.sources=[o for o in w.visible_objects(w.d) if o!=edit and o not in self.existing]
 
     def values(self):
         return [(data,label.text(),plane.currentText(),tuple(f.value() for f in fields[:3]),fields[3].value())
                 for data,label,plane,fields in self.rows]
 
+    def fitAll(self):
+        self.preview()
+        self.frameView('fit')
+
+    def pick(self,name,point):
+        if name.startswith('@panel'):
+            self.parts.setCurrentIndex(int(name[6:]))
+
+    def render(self):
+        selected=self.parts.currentIndex()
+        if not self.meshes:
+            meshes=[]
+            for data,_,_,_ in self.rows:
+                poly=P.V.region(dict(data,x=0,y=0,angle=0))
+                pts,cells=vector_display.mesh(poly,P.A.Placement(),1)
+                meshes.append(actor(pts,cells,(1,.7,.3)))
+            self.meshes=meshes
+        for i,(_,_,plane,point,angle) in enumerate(self.values()):
+            item=self.meshes[i]
+            rot=P.M.plane_frame(plane).Rotation.multiply(P.A.Rotation(P.A.Vector(0,0,1),angle))
+            mat=vtkMatrix4x4()
+            mat.DeepCopy(P.A.Placement(P.A.Vector(*point),rot).toMatrix().A)
+            item.SetUserMatrix(mat)
+            item.SetScale(1,1,self.thickness.value())
+            item.GetProperty().SetColor(*((1,.65,.2) if i==selected else (.27,.76,.8)))
+            self.input.items[item]='@panel'+str(i)
+            self.input.r.AddActor(item)
+            self.overlays.append(item)
+        if self.first:
+            self.frameView('fit')
+            self.first=False
+        data,_,_,fields=self.rows[selected]
+        self.handles(P.A.Vector(*(f.value() for f in fields[:3])),fields[:3])
+        self.info.setText('%d / %d    ·    %.2f × %.2f mm'%(selected+1,len(self.rows),data['width'],data['height']))
+
+    def commit(self):
+        W.QApplication.setOverrideCursor(C.Qt.WaitCursor)
+        try:
+            if self.edit:
+                P.relocate(self.edit,*self.values()[0][2:])
+                self.target=self.edit
+            else:
+                self.target=P.make(self.w.d,self.values(),self.thickness.value(),self.wood.isChecked())[-1]
+        finally:W.QApplication.restoreOverrideCursor()
+        self.accept()
 
 def show(w,edit=None):
     if edit:
@@ -103,16 +136,6 @@ def show(w,edit=None):
         if not name:return
         parts=P.read(name)
     dlg=Panels(w,parts,edit)
-    try:
-        if dlg.exec():
-            W.QApplication.setOverrideCursor(C.Qt.WaitCursor)
-            try:
-                if edit:
-                    P.relocate(edit,*dlg.values()[0][2:])
-                    target=edit
-                else:
-                    target=P.make(w.d,dlg.values(),dlg.thickness.value(),dlg.wood.isChecked())[-1]
-                w.changed(target)
-                w.v.view('iso')
-            finally:W.QApplication.restoreOverrideCursor()
-    finally:dlg.deleteLater()
+    if dlg.exec():
+        w.changed(dlg.target)
+        w.v.view('iso')

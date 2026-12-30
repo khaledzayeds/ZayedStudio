@@ -24,7 +24,7 @@ def run(w):
         errors=[]
         def add(axis,pos,label):
             def enter():
-                dlg=W.QApplication.activeModalWidget()
+                dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
                 try:
                     dlg.axis.setCurrentIndex(axis)
                     dlg.position.setValue(pos)

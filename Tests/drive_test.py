@@ -18,7 +18,7 @@ def run(w):
         errors = []
 
         def interact():
-            dlg = W.QApplication.activeModalWidget()
+            dlg = W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 assert isinstance(dlg,drive_ui.Drive)
                 assert dlg.ok.isEnabled(),dlg.info.text()

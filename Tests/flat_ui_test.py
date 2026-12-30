@@ -14,7 +14,7 @@ def run(w):
     def modal(name,action):
         errors=[]
         def fill():
-            dlg=W.QApplication.activeModalWidget()
+            dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
             try:
                 action(dlg)
                 assert not dlg.isVisible()

@@ -27,7 +27,7 @@ def run(w):
         def operate(mode,btn,cancel=False):
             errors=[]
             def click():
-                dlg=W.QApplication.activeModalWidget()
+                dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
                 try:
                     assert isinstance(dlg,UI.Editor)
                     assert dlg.screen().availableGeometry().contains(dlg.geometry()),dlg.geometry()

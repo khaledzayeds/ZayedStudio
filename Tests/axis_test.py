@@ -15,7 +15,7 @@ def run(w):
         def place(edit):
             errors=[]
             def click():
-                dlg=W.QApplication.activeModalWidget()
+                dlg=W.QApplication.activeModalWidget() or getattr(w,'edgeEditor',None)
                 try:
                     assert dlg.axis and dlg.ok.isEnabled(),dlg.info.text()
                     assert '14.000' in dlg.faces[0].currentText() and '12.000' in dlg.faces[1].currentText()

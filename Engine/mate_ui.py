@@ -1,29 +1,32 @@
 from PySide6 import QtWidgets as W,QtCore as C
-import Part
-import face_mate as F, workspace_ui, model as M
+import Part,FreeCAD as A
+from feature_panel import PickPanel
+import face_mate as F, model as M
 
 def choices(w,axis=False):
     return [o for o in w.visible_objects(w.d) if o.TypeId!=M.SK and not hasattr(o,'VectorData')
             and len(o.Shape.Solids)==1 and any(isinstance(f.Surface,Part.Cylinder if axis else Part.Plane) for f in o.Shape.Faces)]
 
-class Editor(W.QDialog):
+class Editor(PickPanel):
     def __init__(self,w,objects,edit,axis=False):
         super().__init__(w)
         self.w=w
         self.editName=edit.Name if edit else None
         t=w.t
         self.axis=axis
-        self.setWindowTitle(t('Concentric mate/توحيد المحاور' if axis else 'Face mate/تركيب وجهين'))
-        self.setFixedWidth(304)
-        lay=workspace_ui.tool_layout(self,'Concentric' if axis else 'Mate')
+        lay=self.setup('Concentric mate/توحيد المحاور' if axis else 'Face mate/تركيب وجهين')
+        self.hint=t('Pick the fixed face, then the moving face  ·  Edit values on the model/اختار الوجه الثابت ثم المتحرك  •  عدّل المقاس على المجسم')
         self.parts=[];self.faces=[];self.values=[]
         links=F.links(edit) if edit else None
+        self.sources=[a for a,_ in links] if links else list(objects)
         selected=w.item()
         if not edit and selected in objects:
             objects=[selected]+[o for o in objects if o!=selected]
         for i,title in enumerate(['Fixed part/القطعة الثابتة','Moving part/القطعة المتحركة']):
-            lay.addWidget(W.QLabel(t(title)))
+            self.selector(lay,title)
             part=W.QComboBox();face=W.QComboBox()
+            for c in (part,face):
+                c.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             self.parts.append(part);self.faces.append(face)
             lay.addWidget(part);lay.addWidget(face)
             for obj in ([links[i][0]] if edit else objects):
@@ -33,6 +36,7 @@ class Editor(W.QDialog):
             self.fill(i,links[i][1] if edit else w.face[1] if not axis and not i and w.face else None)
             part.currentIndexChanged.connect(lambda _,i=i:self.switch(i))
             face.currentIndexChanged.connect(self.preview)
+        if not edit and w.face and selected in objects and not axis:self.activate(1)
         form=W.QFormLayout();lay.addLayout(form)
         for i,(label,value) in enumerate(zip(['U · mm','V · mm','Gap · mm/فاصل مم','Rotation/دوران'],F.params(edit) if edit else [0]*4)):
             if axis and i<2:continue
@@ -46,10 +50,6 @@ class Editor(W.QDialog):
             lay.addWidget(self.flip)
             self.flip.setChecked(bool(edit and edit.ReverseAxis))
             self.flip.toggled.connect(self.preview)
-        self.info=W.QLabel();self.info.setWordWrap(True);lay.addWidget(self.info)
-        self.ok=w.button(lay,'Apply/تطبيق',self.accept,'action')
-        w.button(lay,'Cancel/إلغاء',self.reject)
-        self.preview()
     def obj(self,i):return self.w.d.getObject(self.parts[i].currentData())
     def switch(self,i):
         self.fill(i)
@@ -83,20 +83,58 @@ class Editor(W.QDialog):
     def args(self):
         values=([0,0] if self.axis else [])+[s.value() for s in self.values]
         return (*[(self.obj(i),self.faces[i].currentData()) for i in range(2)],values)
-    def preview(self,*_):
-        self.ok.setEnabled(False)
+    def candidate(self,name,point):
+        if self.parts[self.active].findData(name)<0:return
+        obj=self.w.d.getObject(name)
+        vertex=Part.Vertex(A.Vector(*point))
+        _,j=min((f.distToShape(vertex)[0],k) for k,f in enumerate(obj.Shape.Faces,1))
+        key='Face'+str(j)
+        if isinstance(obj.Shape.getElement(key).Surface,Part.Cylinder if self.axis else Part.Plane):return obj,key
+
+    def pick(self,name,point):
+        if not name:return
+        i=self.active
+        index=self.parts[i].findData(name)
+        if index<0:
+            self.info.setText(self.w.t('Choose a face on the indicated part/اختار وجه على القطعة المحددة'))
+            return
+        ref=self.candidate(name,point)
+        if not ref:
+            self.info.setText(self.w.t('Pick a cylindrical face/اختار وجه أسطواني' if self.axis else 'Pick a flat face/اختار وجه مستوي'))
+            return
+        _,key=ref
+        if not self.editName and self.swapIfNeeded(self.parts,i,name):self.fill(1-i)
+        with C.QSignalBlocker(self.parts[i]):self.parts[i].setCurrentIndex(index)
+        self.fill(i,key)
+        self.activate(1-i)
+        self.preview()
+
+    def render(self):
         base,part,values=self.args()
-        try:
-            mounted=F.pose(base,part,values,concentric=self.axis,flip=self.flip.isChecked())
-            self.w.v.showResult(mounted,[self.editName or part[0].Name])
-            self.info.setText(self.w.t('Opposing normals · centred on faces/اتجاهان متقابلان · مركزا الوجهين'))
-            if self.axis:
-                radii=[obj.Shape.getElement(key).Surface.Radius for obj,key in (base,part)]
-                self.info.setText(self.w.t('Diameter difference/فرق القطر')+'  %.3f mm'%(2*abs(radii[0]-radii[1])))
-            self.ok.setEnabled(True)
-        except Exception as err:
-            self.w.v.showResult()
-            self.info.setText(str(err)[:140])
+        for i,(o,key) in enumerate((base,part)):self.markShape(o.Shape.getElement(key),i,True)
+        mounted=F.pose(base,part,values,concentric=self.axis,flip=self.flip.isChecked())
+        self.w.v.showResult(mounted)
+        for a in self.w.v.solidPreview:a.GetProperty().SetOpacity(.66)
+        self.ghost([part[0].Name])
+        for item,_ in self.original:item.GetProperty().SetOpacity(.32)
+        center=mounted.BoundBox.Center
+        frame,_=F.reference(*base,self.axis)
+        directions=[frame.Rotation.multVec(v) for v in (A.Vector(1,0,0),A.Vector(0,1,0),A.Vector(0,0,1))]
+        self.handles(center,([None,None] if self.axis else [])+self.values[:-1],directions)
+        self.dimension(center,'Offset' if self.axis else 'Gap',self.values[-2],95,70)
+        self.dimension(center,'Angle',self.values[-1],105,-72)
+        if not self.axis:
+            self.dimension(center,'U',self.values[0],-100,72)
+            self.dimension(center,'V',self.values[1],-100,-72)
+        self.info.setText(self.w.t('Orange • fixed   Teal • moving/برتقالي • ثابت   فيروزي • متحرك'))
+        if self.axis:
+            radii=[obj.Shape.getElement(key).Surface.Radius for obj,key in (base,part)]
+            self.info.setText(self.w.t('Diameter difference/فرق القطر')+'  %.3f mm'%(2*abs(radii[0]-radii[1])))
+
+    def commit(self):
+        self.result=F.apply(*self.args(),edit=self.w.d.getObject(self.editName) if self.editName else None,
+                            concentric=self.axis,flip=self.flip.isChecked())
+        self.accept()
 
 def open_editor(w,edit=None,axis=False):
     if edit:axis=F.axial(edit)
@@ -106,12 +144,5 @@ def open_editor(w,edit=None,axis=False):
         raise ValueError(w.t('Create two separate solids in the same part first/اعمل جسمين منفصلين في نفس الملف الأول'))
     w.v.highlightFace()
     dlg=Editor(w,objects,edit,axis)
-    dlg.move(w.mapToGlobal(C.QPoint(max(0,w.width()-dlg.width()-16),80)))
-    try:
-        if dlg.exec():
-            obj=F.apply(*dlg.args(),edit=edit,concentric=axis,flip=dlg.flip.isChecked())
-            w.v.showResult()
-            w.changed(obj);w.ribbon(6);w.v.view('fit')
-    finally:
-        w.v.showResult()
-        dlg.deleteLater()
+    if dlg.exec():
+        w.changed(dlg.result);w.ribbon(6);w.v.view('fit')
