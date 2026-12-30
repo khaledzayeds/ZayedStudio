@@ -1,10 +1,9 @@
-"""Drive a mate with a native solver and carry its rigid descendants."""
+"""Drive a tree of linked mates in a single native solver session."""
 from contextlib import contextmanager
-from math import isfinite
+from math import isfinite, ceil
 import face_mate as F
 import joint_lab as lab
 import model as M
-import Part
 
 
 def settings(mate):
@@ -49,22 +48,65 @@ def session(mate, kind):
     base, _ = F.links(mate)
     frame, _ = F.reference(*base, F.axial(mate))
     with lab.trial(base[0].Shape, mate.Shape, frame, kind) as doc:
-        yield doc
+        nodes = {mate: (doc.Follower, doc.Motion)}
+        for child in branch(mate)[1:]:
+            parent, _ = F.links(child)
+            frame, _ = F.reference(*parent, F.axial(child))
+            part = doc.Assembly.newObject('Part::Feature', 'Follower')
+            part.Shape = child.Shape
+            link = lab.connect(doc.Joints, nodes[parent[0]][0], part, frame, settings(child)[0])
+            nodes[child] = part, link
+        doc.recompute()
+        yield doc, nodes
 
 
-def preview(doc, mate, kind, limits, angle, travel):
+def preview(session, mate, kind, limits, angle, travel, extra=None, fraction=1):
     validate(mate, kind, limits, angle, travel)
-    moving = lab.solve(doc, angle-mate.Twist, travel-mate.Gap)
-    shift = moving.Placement.multiply(mate.Shape.Placement.inverse())
-    shapes = [(mate, moving)]
-    for child in branch(mate)[1:]:
-        copy = Part.makeCompound([child.Shape]).childShapes()[0]
-        copy.Placement = shift.multiply(copy.Placement)
-        shapes.append((child, copy))
-    return shapes
+    doc, nodes = session
+    commands = {mate:(angle,travel)}
+    if extra:
+        child, twist, gap = extra
+        if child == mate or child not in nodes:
+            raise ValueError('Invalid dependent joint')
+        validate(child, *settings(child), twist, gap)
+        commands[child] = twist, gap
+    for obj, (_, link) in nodes.items():
+        twist, gap = commands.get(obj, (obj.Twist, obj.Gap))
+        lab.seed(link, fraction*(twist-obj.Twist), fraction*(gap-obj.Gap))
+    lab.resolve(doc)
+    return [(obj, part.Shape) for obj, (part, _) in nodes.items()]
 
 
-def commit(mate, kind, limits, angle, travel, poses, stationary):
+def check_position(shapes, stationary, extra):
+    check(shapes, stationary)
+    if extra:
+        moving = set(branch(extra[0]))
+        for obj, shape in shapes:
+            if obj not in moving:
+                continue
+            for other, fixed in shapes:
+                if other not in moving and shape.BoundBox.intersect(fixed.BoundBox) and shape.common(fixed).Volume > 1e-6:
+                    raise ValueError('Overlap / تداخل · '+obj.Label+' ↔ '+other.Label)
+
+
+def check_path(session, args, stationary, extra=None):
+    mate, _, _, angle, travel = args
+    commands = [(mate, angle, travel)] + ([extra] if extra else [])
+    steps = ceil(max(max(abs(a-o.Twist)/3, abs(t-o.Gap)) for o,a,t in commands))
+    if steps > 360:
+        raise ValueError('Use a smaller move • حرّك على خطوات أصغر')
+    try:
+        for i in range(1, steps):
+            shapes = preview(session, *args, extra, i/steps)
+            try:
+                check_position(shapes, stationary, extra)
+            except ValueError as exc:
+                raise ValueError(f'{i/steps:.0%} · {exc}') from exc
+    finally:
+        preview(session, *args, extra)
+
+
+def commit(mate, kind, limits, angle, travel, poses, stationary, extra=None):
     validate(mate, kind, limits, angle, travel)
     doc = mate.Document
     with M.transaction(doc, 'Drive joint'):
@@ -74,8 +116,12 @@ def commit(mate, kind, limits, angle, travel, poses, stationary):
         mate.DriveType = kind
         mate.DriveLimits = limits
         mate.Twist, mate.Gap = angle, travel
+        if extra:
+            child, twist, gap = extra
+            validate(child, *settings(child), twist, gap)
+            child.Twist, child.Gap = twist, gap
         doc.recompute()
         for obj, pose in poses:
             if 'Invalid' in obj.State or not obj.Shape.Placement.isSame(pose, 1e-5):
                 raise ValueError('Solver mismatch • راجع وضع التجميع')
-        check([(obj, obj.Shape) for obj, _ in poses], stationary)
+        check_position([(obj, obj.Shape) for obj, _ in poses], stationary, extra)

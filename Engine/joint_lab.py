@@ -53,13 +53,7 @@ def trial(fixed, moving, frame, kind):
         base.Shape, part.Shape = fixed, moving
         d.recompute()
         J.GroundedJoint(group.newObject('App::FeaturePython', 'GroundedJoint'), base)
-        joint = group.newObject('App::FeaturePython', 'Motion')
-        J.Joint(joint, J.JointTypes.index(kind))
-        joint.Detach1 = joint.Detach2 = True
-        joint.Reference1 = (base, ['Face1'])
-        joint.Reference2 = (part, ['Face1'])
-        joint.Placement1 = base.Placement.inverse().multiply(frame)
-        joint.Placement2 = part.Placement.inverse().multiply(frame)
+        connect(group, base, part, frame, kind)
         d.recompute()
         yield d
     finally:
@@ -68,12 +62,31 @@ def trial(fixed, moving, frame, kind):
             A.setActiveDocument(previous.Name)
 
 
+def connect(group, base, part, frame, kind):
+    J = load_runtime()
+    joint = group.newObject('App::FeaturePython', 'Motion')
+    J.Joint(joint, J.JointTypes.index(kind))
+    joint.Detach1 = joint.Detach2 = True
+    joint.Reference1 = (base, ['Face1'])
+    joint.Reference2 = (part, ['Face1'])
+    joint.Placement1 = base.Placement.inverse().multiply(frame)
+    joint.Placement2 = part.Placement.inverse().multiply(frame)
+    return joint
+
+
+def seed(joint, degrees, travel, lateral=0):
+    frame = joint.Reference1[0].Placement.multiply(joint.Placement1)
+    delta = P(V(lateral, 0, travel), R(Z, degrees))
+    joint.Reference2[0].Placement = frame.multiply(delta).multiply(joint.Placement2.inverse())
+
+
 def solve(d, degrees=0, travel=0, lateral=0):
     """Seed a position and let Assembly remove forbidden degrees of freedom."""
-    joint = d.Motion
-    frame = d.Anchor.Placement.multiply(joint.Placement1)
-    delta = P(V(lateral, 0, travel), R(Z, degrees))
-    d.Follower.Placement = frame.multiply(delta).multiply(joint.Placement2.inverse())
+    seed(d.Motion, degrees, travel, lateral)
+    return resolve(d)
+
+
+def resolve(d):
     status = d.Assembly.solve()
     if status != 0:
         raise RuntimeError('Assembly solver status %s' % status)

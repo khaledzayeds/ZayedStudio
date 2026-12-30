@@ -35,6 +35,32 @@ def move(obj, kind, angle, distance):
     D.commit(obj,kind,limits,angle,distance,poses,[d.Pocket,d.Stop])
 
 
+args = (m,'Cylindrical',[-60,60,0,20],30,5)
+extra = (top,0,2)
+with D.session(m,args[1]) as session:
+    assert len(session[1]) == 2
+    shapes = D.preview(session,*args,extra)
+    assert abs(shapes[1][1].BoundBox.ZMax-45)<1e-5
+    D.check_path(session,args,[hub,stop],extra)
+    poses = [(obj,shape.Placement) for obj,shape in shapes]
+D.commit(*args,poses,[hub,stop],extra)
+assert top.Gap==2 and abs(top.Shape.BoundBox.ZMax-45)<1e-5
+d.undo()
+assert top.Gap==0 and m.Gap==0
+ring = d.addObject('Part::Feature','Ring')
+origin = A.Vector(50,50,46)
+ring.Shape = Part.makeCylinder(14,1,origin).cut(Part.makeCylinder(7,1,origin))
+d.recompute()
+args = (m,'Cylindrical',[-60,60,0,20],0,16)
+with D.session(m,args[1]) as session:
+    D.check(D.preview(session,*args),[ring])
+    try:
+        D.check_path(session,args,[ring])
+    except ValueError as exc:
+        assert 'Overlap' in str(exc), exc
+    else:
+        raise AssertionError('Intermediate stop missed')
+assert top.Gap==0 and m.Gap==0
 move(m,'Cylindrical',30,5)
 assert abs(top.Shape.BoundBox.ZMax-43)<1e-5
 d.undo()

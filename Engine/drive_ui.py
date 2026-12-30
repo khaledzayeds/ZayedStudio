@@ -4,6 +4,7 @@ from PySide6 import QtCore as C, QtWidgets as W
 import face_mate as F
 import joint_drive as D
 import workspace_ui
+import drive_drag
 import Part
 
 
@@ -28,6 +29,9 @@ class Drive(W.QDialog):
             self.kind.addItem(t('Revolute/دوراني'), 'Revolute')
         self.kind.addItem(t('Slider/انزلاقي'), 'Slider')
         self.kind.setCurrentIndex(self.kind.findData(kind))
+        hint = W.QLabel(t('Drag moving part to slide · Shift + drag to rotate. Revolute rotates with drag./اسحب القطعة للإزاحة ومع Shift للدوران. المفصل الدوراني بالسحب مباشرة.'))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
         self.values, self.limits, self.bars = [], [], []
         for i, label in enumerate(('Rotation · °/الدوران · °', 'Travel · mm/الإزاحة · مم')):
             layout.addWidget(W.QLabel(t(label)))
@@ -49,12 +53,49 @@ class Drive(W.QDialog):
             layout.addWidget(bar)
             bar.valueChanged.connect(lambda value, i=i: self.slide(i, value))
             self.bars.append(bar)
+        self.other = W.QComboBox()
+        self.other.addItem(t('No second drive/بدون حركة إضافية'))
+        if len(self.targets)>1:
+            layout.addWidget(self.other)
+            for child in self.targets[1:]:
+                self.other.addItem(child.Label+' · '+child.Name)
+            row = W.QHBoxLayout()
+            layout.addLayout(row)
+            self.second = [w.spin(0,angle=True),w.spin(0)]
+            self.second[1].setSuffix(' mm')
+            for field in self.second:
+                field.setEnabled(False)
+                field.setKeyboardTracking(False)
+                row.addWidget(field)
+                field.valueChanged.connect(self.refresh)
+            self.other.currentIndexChanged.connect(self.select_second)
         self.info = W.QLabel()
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
         self.ok = w.button(layout, 'Apply/تطبيق', self.accept, 'action')
         w.button(layout, 'Cancel/إلغاء', self.reject)
         self.kind.currentIndexChanged.connect(self.reset)
+        self.surface = drive_drag.Surface(self)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.surface.fit()
+        self.surface.show()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if hasattr(self,'surface'):
+            self.surface.fit()
+
+    def select_second(self, index):
+        child = self.targets[index]
+        kind, limits = D.settings(child)
+        for i, field in enumerate(self.second):
+            with C.QSignalBlocker(field):
+                field.setRange(*limits[2*i:2*i+2])
+                field.setValue((child.Twist,child.Gap)[i])
+                field.setEnabled(bool(index) and kind!=('Slider','Revolute')[i])
+        self.refresh()
 
     def slide(self, i, tick):
         lo, hi = [x.value() for x in self.limits[2*i:2*i+2]]
@@ -88,10 +129,12 @@ class Drive(W.QDialog):
                 bar.setValue(round(1000*(self.values[i].value()-lo)/(hi-lo)) if hi > lo else 0)
         try:
             self.args = (self.mate, self.kind.currentData(), limits, *[x.value() for x in self.values])
-            shapes = D.preview(self.doc, *self.args)
+            index = self.other.currentIndex()
+            self.extra = (self.targets[index],*[f.value() for f in self.second]) if index else None
+            shapes = D.preview(self.doc, *self.args, self.extra)
             self.poses = [(obj, shape.Placement) for obj, shape in shapes]
             self.w.v.showResult(Part.makeCompound([s for _,s in shapes]), [o.Name for o,_ in shapes])
-            D.check(shapes, self.stationary)
+            D.check_position(shapes, self.stationary, self.extra)
             self.info.setText(self.w.t('Clear at this position · moving parts/الوضع الحالي بلا تداخل · قطع متحركة')+' '+str(len(shapes)))
             self.ok.setEnabled(True)
         except Exception as exc:
@@ -101,6 +144,12 @@ class Drive(W.QDialog):
     def accept(self):
         self.refresh()
         if self.ok.isEnabled():
+            try:
+                D.check_path(self.doc,self.args,self.stationary,self.extra)
+            except Exception as exc:
+                self.info.setText(str(exc))
+                self.ok.setEnabled(False)
+                return
             super().accept()
 
 
@@ -116,10 +165,11 @@ def show(w):
         dlg.reset()
         accepted = dlg.exec()
     finally:
+        dlg.surface.hide()
         dlg.session.close()
         w.v.showResult()
         dlg.deleteLater()
     if accepted:
-        D.commit(*dlg.args, dlg.poses, dlg.stationary)
+        D.commit(*dlg.args, dlg.poses, dlg.stationary, dlg.extra)
         w.changed(mate)
         w.ribbon(6)

@@ -1,4 +1,14 @@
-# Zayed Studio · Desktop 0.31
+# Zayed Studio · Desktop 0.32
+
+## Drag a mounted part and move two joints together
+
+Open [Motion32.FCStd](Tests/Motion32.FCStd), select **Concentric** in the tree and choose **Assembly → Drive joint**.
+
+- Drag a visible moving part in the viewport along the projected axis. If the axis points straight at the camera, drag up or down. For **Cylindrical**, hold Shift while dragging horizontally to rotate. **Revolute** uses horizontal drag directly.
+- The moving branch follows the selected mate. To change a downstream joint at the same time, choose it from the second drive list and enter its absolute angle or travel. Disabled fields indicate a locked axis. Additional joints keep their relative poses.
+- **Apply** checks intermediate positions from the saved pose to the requested one. It follows a straight interpolation in joint values, independent of the mouse trajectory. A blocked move reports the sampled percentage and the conflicting pair. Shorten large moves requiring more than 360 intervals. Undo restores both drives together.
+
+افتح العينة وحدّد علاقة المحور من الشجرة واختار **تحريك المفصل**. اسحب الجزء المتحرك للإزاحة أو اسحب أفقيًا مع Shift للدوران. من القائمة التانية اختار علاقة الغطاء واكتب الإزاحة. لو حصل تداخل أثناء فحص المسار هتظهر النسبة واسم القطعتين.
 
 ## Assembly → Drive joint
 
@@ -8,9 +18,9 @@ Open [Drive31.FCStd](Tests/Drive31.FCStd) or make a pair using **Mate faces** or
 2. Set Min and Max. Drag the sliders or type absolute values in degrees and mm. A disabled axis stays at its saved value. If a limit excludes the current value, correct the range or position before applying.
 3. Watch the moving branch. A conflict at the displayed position blocks Apply. Cancel discards the preview. Apply stores the mode, limits and position on the selected mate in one undo step. Save the project normally.
 
-The native solver drives one joint at a time. Parts mounted downstream follow rigidly. The solver document is temporary. The saved project retains Zayed mate properties, not an editable FreeCAD Assembly tree. Drive checks moving solids against the visible stationary solids at sampled positions only. It does not check the swept path, hidden obstacles, forces or closed kinematic loops. See [test scope](Tests/Drive31.md).
+The native solver includes all joints in the selected branch in one temporary document. The saved project retains Zayed mate properties. Movement checks compare the branch against visible stationary solids and the secondary moving branch against the rest of the primary branch. Sampling at up to 1 mm or 3° per joint per interval can miss thin obstacles. Hidden objects, forces and closed loops are outside this check. See [test scope](Tests/Motion32.md).
 
-حدّد علاقة التجميع من الشجرة واضغط **تحريك المفصل**. حدّد نوع الحركة والحدود واسحب المؤشر أو اكتب قيمة دقيقة. **تطبيق** بيحفظ الوضع والحدود على نفس العلاقة، وبعدها احفظ المشروع. الفحص للوضع المعروض بس. **معاينة الحركة** القديمة لسه متاحة للتجارب المؤقتة.
+حدّد نوع الحركة والحدود واسحب المؤشر أو اكتب قيمة دقيقة. **تطبيق** بيحفظ الوضع والحدود على نفس العلاقة، وبعدها احفظ المشروع. فحص المسار على مراحل وممكن يفوّت عائق رفيع. **معاينة الحركة** متاحة للتجارب المؤقتة.
 
 ## Assembly → Joint preview (experimental)
 
