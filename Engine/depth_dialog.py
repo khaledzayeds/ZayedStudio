@@ -7,7 +7,8 @@ class Depth(W.QDialog):
         self.setWindowTitle(w.t('Cut/قطع' if cut else 'Extrude/بثق'))
         self.setLayoutDirection(C.Qt.RightToLeft if w.ar else C.Qt.LeftToRight)
         self.setFixedWidth(225)
-        lay=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,'Cut' if cut else 'Extrude')
         lay.addWidget(W.QLabel(w.t('Preview depth · mm/معاينة العمق بالمليمتر')))
         self.length=w.spin(5 if cut else 10,.01)
         lay.addWidget(self.length)

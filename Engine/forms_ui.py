@@ -42,7 +42,10 @@ class FormDialog(W.QDialog):
         self.setWindowTitle(title(z,mode))
         self.setMinimumWidth(465)
         self.setLayoutDirection(C.Qt.RightToLeft if z.ar else C.Qt.LeftToRight)
-        lay=W.QVBoxLayout(self)
+        if App.GuiUp:lay=W.QVBoxLayout(self)
+        else:
+            from workspace_ui import tool_layout
+            lay=tool_layout(self,mode)
         msg='Choose sections in order. Move sketches to different heights first./رتّب المقاطع بعد نقل الاسكتشات لارتفاعات مختلفة.'
         if mode in F.CURVES:msg='One point per row in mm. Enter three numbers X Y Z./كل سطر نقطة بالمليمتر. اكتب ثلاثة أرقام بالترتيب X Y Z.'
         elif mode in F.SWEEPS:msg='First profile, then path. Start the path at the profile center, normal to it./المقطع أولا ثم المسار. ابدأ المسار من مركز المقطع عموديًا عليه.'
@@ -83,9 +86,10 @@ class FormDialog(W.QDialog):
                 self.angle=z.spin(obj.Degrees if obj else 360,.01,True)
                 self.angle.setMaximum(360)
                 form.addRow(z.t('Axis/المحور'),self.axis);form.addRow(z.t('Angle/الزاوية'),self.angle)
-        self.warning=W.QLabel();self.warning.setStyleSheet('color:#c45420');self.warning.setWordWrap(True)
+        self.warning=W.QLabel();self.warning.setStyleSheet('color:#ffbb88');self.warning.setWordWrap(True)
         lay.addWidget(self.warning)
         self.ok=W.QPushButton(z.t('Apply/تطبيق'))
+        self.ok.setObjectName('action')
         self.ok.setDefault(True);self.ok.clicked.connect(self.submit)
         lay.addWidget(self.ok)
     def append(self,s):

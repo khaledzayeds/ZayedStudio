@@ -44,7 +44,8 @@ def editor(w,edit=None,filename=None):
     dlg=W.QDialog(w)
     dlg.setWindowTitle(t('Artwork/زخرفة')+' · '+data['filename'])
     dlg.setObjectName('Artwork')
-    layout=W.QVBoxLayout(dlg)
+    from workspace_ui import tool_layout
+    layout=tool_layout(dlg,'Artwork')
     grid=W.QGridLayout()
     layout.addLayout(grid)
     fields={}

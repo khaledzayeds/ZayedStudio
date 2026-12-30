@@ -479,7 +479,9 @@ class Studio(W.QMainWindow,ExportActions):
         f.addWidget(title(self.t('Material/الخامة')))
         combo=W.QComboBox()
         for key,ar in zip(wood.materials,['إم دي إف','أبلكاش بتولا','بلوط','جوز']):
-            combo.addItem(ar if self.ar else key,key)
+            chip=G.QPixmap(28,16)
+            chip.fill(G.QColor.fromRgbF(*wood.materials[key]))
+            combo.addItem(G.QIcon(chip),ar if self.ar else key,key)
         if wood.tagged(o):combo.setCurrentIndex(combo.findData(o.BoardMaterial))
         self.inputs['Material']=combo
         f.addWidget(combo)
@@ -593,7 +595,8 @@ class Studio(W.QMainWindow,ExportActions):
     def manageRelations(self,s):
         dlg=W.QDialog(self)
         dlg.setWindowTitle(self.t('Sketch constraints/قيود الاسكتش'))
-        lay=W.QVBoxLayout(dlg)
+        from workspace_ui import tool_layout
+        lay=tool_layout(dlg,'Relations')
         rows=W.QListWidget()
         lay.addWidget(rows)
         for i,c in enumerate(s.Constraints):

@@ -45,6 +45,7 @@ class Canvas(QVTKRenderWindowInteractor):
         self.setFocusPolicy(Q.StrongFocus)
         self.setMouseTracking(True)
         self.r=vtkRenderer()
+        wood_view.light_studio(self.r)
         self.GetRenderWindow().AddRenderer(self.r)
         self.GetRenderWindow().SetMultiSamples(4)
         self.r.SetBackground(.072,.10,.14);self.r.SetBackground2(.155,.20,.245);self.r.GradientBackgroundOn()
@@ -75,7 +76,14 @@ class Canvas(QVTKRenderWindowInteractor):
             bb=s.BoundBox
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
-            board=wood.base(o.Source if o.Name.startswith('WoodBend') and hasattr(o,'Source') else o)
+            support=o
+            visited=set()
+            while getattr(support,'ArtFace',None) and support.Name not in visited:
+                visited.add(support.Name)
+                support=support.ArtFace[0]
+            bent=support is not None and support.Name.startswith('WoodBend') and hasattr(support,'Source')
+            board=wood.base(support.Source if bent else support)
+            panel=hasattr(o,'PanelIndex') or (hasattr(o,'Assembly') and o.Name.startswith('Board'))
             if board:tint=wood.materials.get(board.BoardMaterial,tint)
             if hasattr(o,'Assembly') and o.Name.startswith('Board'):
                 tint=[(.94,.64,.35),(.63,.36,.21),(.99,.81,.51),(.81,.47,.26)][int(o.Name[5:] or 0)%4]
@@ -84,7 +92,14 @@ class Canvas(QVTKRenderWindowInteractor):
                 points=[tuple(p) for p in v]
                 self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
                 a=actor(points,t,tint);self.r.AddActor(a);self.items[a]=o.Name
-                if board:wood_view.shade(a,board,points)
+                if board or panel:
+                    offset=getattr(o,'PanelIndex',0)
+                    if panel and o.Name.startswith('Board'):offset=int(o.Name[5:] or 0)
+                    folded=bent and board is not None
+                    if folded:
+                        from wood_bend import history
+                        folded=any(not flat for _,flat in history(support))
+                    wood_view.shade(a,board,points,offset=offset,folded=folded)
             if o.Name.startswith('WoodBend') and hasattr(o,'Source'):
                 self.guides(o)
             paths=[]
@@ -92,7 +107,8 @@ class Canvas(QVTKRenderWindowInteractor):
                 try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])
                 except Exception:pass
             if paths:
-                a=strokes(paths,(.045,.15,.22) if s.Faces else (1,.71,.19))
+                a=strokes(paths,(.18,.095,.045) if board or panel else (.045,.15,.22) if s.Faces else (1,.71,.19))
+                if board or panel:a.GetProperty().SetLineWidth(1.05)
                 self.r.AddActor(a);self.items[a]=o.Name
         self.bounds=tuple((min if i%2==0 else max)(b[i] for b in bounds) for i in range(6)) if bounds else (-80,160,-65,145,-20,40)
         for a in [self.grid]+self.axes:

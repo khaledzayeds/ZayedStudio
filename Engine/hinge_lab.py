@@ -50,13 +50,9 @@ class Lab(W.QDialog):
         self.setWindowTitle(w.t('Hinge lab/عينات الثني')+'   •   '+o.Label)
         size=w.screen().availableGeometry()
         self.resize(min(1150,size.width()-42),min(684,size.height()-55))
-        self.setStyleSheet(w.styleSheet()+"""
-            QFrame#card{background:#101b28;border:1px solid #385268;border-radius:7px}
-            QCheckBox{color:#64dac7;font-weight:600}
-            QLabel{color:#c6d8e9}
-            """)
         self.applied=False
-        layout=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        layout=tool_layout(self,'Living',existing=True)
         head=W.QHBoxLayout()
         layout.addLayout(head)
         p=wood.base(o.Source)

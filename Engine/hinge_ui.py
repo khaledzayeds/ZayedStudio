@@ -36,7 +36,8 @@ class Editor(W.QDialog):
         self.w=w
         self.setWindowTitle(w.t('Living Hinges/شقوق الثني')+'   •   '+o.Label)
         self.resize(835,470)
-        lay=W.QHBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,'Living',W.QHBoxLayout)
         controls=W.QVBoxLayout()
         lay.addLayout(controls)
         controls.addWidget(W.QLabel(w.t('Pattern/شكل الشقوق')))

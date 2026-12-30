@@ -14,7 +14,8 @@ class Editor(W.QDialog):
         self.w,self.mode,self.edit=w,mode,edit
         self.setWindowTitle(w.t(LABELS[mode]))
         self.setFixedWidth(318)
-        lay=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,mode)
         self.combo=W.QComboBox()
         for o in choices:self.combo.addItem(o.Label,o.Name)
         self.combo.setCurrentIndex(choices.index(src))

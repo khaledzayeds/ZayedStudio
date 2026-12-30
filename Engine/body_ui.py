@@ -16,7 +16,8 @@ class Editor(W.QDialog):
         self.op=op
         self.setWindowTitle(w.t(LABELS[op]))
         self.setFixedWidth(220)
-        lay=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,'Move')
         self.boxes=[]
         for i,text in enumerate(['Target/الجسم الأساسي','Tool/الجسم الثاني']):
             lay.addWidget(W.QLabel(w.t(text)))

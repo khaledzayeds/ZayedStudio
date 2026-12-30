@@ -40,7 +40,57 @@ QSlider::handle:horizontal{background:#bed0da;width:11px;margin:-4px 0;border-ra
 QMenu{background:#1e2a36;padding:5px;border:1px solid #415365}
 QMenu::item{padding:6px 20px}
 QMenu::item:selected{background:#325362}
+QDialog{background:#191f28}
+QDialog QLabel,QDialog QCheckBox,QDialog QRadioButton{background:transparent}
+QDialog QFrame#toolHeading{background:#212e39;border:1px solid #384859;border-radius:6px}
+QDialog QLabel#toolName{font:600 14px 'Segoe UI';color:#e2edf4}
+QDialog QFrame#card,QDialog QGroupBox{background:#1c2631;border:1px solid #354655;border-radius:7px}
+QDialog QGroupBox{margin-top:12px;padding:9px}
+QDialog QGroupBox::title{subcontrol-origin:margin;padding:0 5px;color:#66d6c6}
+QDialog QHeaderView::section{background:#263542;color:#cee0e9;padding:5px;border:none;border-right:1px solid #354655}
+QDialog QTableWidget,QDialog QListWidget{gridline-color:#31404e;background:#131b24;alternate-background-color:#1c2631;selection-background-color:#235058;border:1px solid #354655;border-radius:5px}
+QDialog QListWidget::item{padding:5px}
+QDialog QCheckBox,QDialog QRadioButton{spacing:7px;padding:2px 0}
+QDialog QCheckBox:checked,QDialog QRadioButton:checked{color:#68dfce}
+QCheckBox::indicator,QRadioButton::indicator{width:13px;height:13px;border:1px solid #849aaa;border-radius:3px;background:#121c24}
+QRadioButton::indicator{border-radius:7px}
+QCheckBox::indicator:checked,QRadioButton::indicator:checked{background:#45d5be;border:3px solid #28625f;width:9px;height:9px}
+QCheckBox::indicator:indeterminate{background:#72969b}
+QCheckBox::indicator:hover,QRadioButton::indicator:hover{border-color:#67ead7}
+QCheckBox::indicator:disabled,QRadioButton::indicator:disabled{border-color:#46545e}
+QDialog QProgressBar{background:#131b24;border:1px solid #354655;border-radius:4px;text-align:center}
+QDialog QProgressBar::chunk{background:#28776f}
+QDialog QPushButton#Apply,QDialog QPushButton:default{background:#38c6b4;color:#092524;border-color:#59d6c5;font-weight:600}
+QDialog QPushButton:disabled{background:#222d37;color:#72808c;border-color:#34434e}
+QDialog QPushButton#action:enabled:hover,QDialog QPushButton#Apply:enabled:hover{background:#65dfcf}
+QDialog QScrollArea{background:transparent}
 """
+
+def tool_layout(dialog,key,kind=W.QVBoxLayout,existing=False):
+    """Shared chrome for tool windows. Native file dialogs stay OS-managed."""
+    owner=dialog.parentWidget()
+    dialog.setLayoutDirection(Q.RightToLeft if getattr(owner,'ar',False) else Q.LeftToRight)
+    glyph=icon(key,'#58dcca')
+    dialog.setWindowIcon(glyph)
+    outer=W.QVBoxLayout(dialog)
+    outer.setContentsMargins(12,12,12,12)
+    outer.setSpacing(8)
+    if not existing:
+        bar=W.QFrame();bar.setObjectName('toolHeading')
+        line=W.QHBoxLayout(bar);line.setContentsMargins(9,7,9,7)
+        mark=W.QLabel();mark.setPixmap(glyph.pixmap(20,20))
+        line.addWidget(mark)
+        name=W.QLabel(dialog.windowTitle())
+        name.setTextFormat(Q.PlainText)
+        name.setObjectName('toolName')
+        name.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Preferred)
+        name.setToolTip(dialog.windowTitle())
+        line.addWidget(name,1)
+        outer.addWidget(bar)
+    inner=kind()
+    inner.setSpacing(7)
+    outer.addLayout(inner,1)
+    return inner
 PATHS={
 'New':'M5 2H14L20 8V22H5Z M14 2V8H20',
 'Open':'M2 19V5H10L13 8H21V10 M2 20L6 10H23L19 20Z',
@@ -158,7 +208,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.24')
+    logo.setToolTip('Zayed Studio  ·  0.25')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

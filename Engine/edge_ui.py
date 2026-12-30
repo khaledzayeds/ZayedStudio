@@ -86,8 +86,10 @@ class Editor(W.QWidget):
         self.options.itemChanged.connect(self.queue)
         self.amount.valueChanged.connect(self.queue)
         self.result=vtkRenderer()
-        self.result.SetBackground(.11,.19,.25)
-        self.result.SetBackground2(.22,.32,.38)
+        from wood_view import light_studio
+        light_studio(self.result)
+        self.result.SetBackground(*w.v.r.GetBackground())
+        self.result.SetBackground2(*w.v.r.GetBackground2())
         self.result.GradientBackgroundOn()
         self.result.SetViewport(.5,0,1,1)
         self.result.SetActiveCamera(w.v.cam)

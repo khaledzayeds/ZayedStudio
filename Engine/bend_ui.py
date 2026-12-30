@@ -65,7 +65,8 @@ class Editor(W.QDialog):
         self.old=B.feature(w.d)
         self.setWindowTitle(w.t('Wood Bend/ثنية خشب'))
         self.setFixedWidth(230)
-        lay=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,'Wood')
         def field(label,v,low,high,angle=False):
             lay.addWidget(W.QLabel(w.t(label)))
             s=w.spin(v,low,angle)

@@ -18,7 +18,8 @@ def editor(w,kind,old=None):
     params=old['params'] if old else dict(count=6 if circular else 3,x=0 if circular else 25,y=0,angle=360)
     dlg=W.QDialog(w)
     dlg.setWindowTitle(w.t('Circular pattern/تكرار دائري' if circular else 'Linear pattern/تكرار خطي'))
-    form=W.QFormLayout(dlg)
+    from workspace_ui import tool_layout
+    form=tool_layout(dlg,'Circular' if circular else 'Linear',W.QFormLayout)
     count=W.QSpinBox()
     count.setRange(2,128)
     count.setValue(params['count'])

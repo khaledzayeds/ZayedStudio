@@ -30,11 +30,6 @@ class Player(W.QDialog):
         self.w=w
         self.rig=rig
         self.setWindowTitle('Zayed Studio   •   '+w.t('Fold study/معاينة الطي'))
-        self.setStyleSheet(w.styleSheet()+"""
-            QSlider::groove:horizontal{background:#39516a;height:5px;border-radius:2px}
-            QSlider::sub-page:horizontal{background:#41cbb7;border-radius:2px}
-            QSlider::handle:horizontal{background:#8efce5;width:13px;margin:-5px 0;border-radius:6px}
-            """)
         size=w.screen().availableGeometry()
         self.resize(min(1220,size.width()-40),min(675,size.height()-55))
         self.timer=C.QTimer(self)
@@ -42,7 +37,8 @@ class Player(W.QDialog):
         self.timer.timeout.connect(self.tick)
         self.clock=C.QElapsedTimer()
         self.playing=False
-        lay=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,'Fold',existing=True)
         head=W.QHBoxLayout()
         lay.addLayout(head)
         head.addWidget(highlight(w.t('FOLD STUDY/معاينة الطي')))

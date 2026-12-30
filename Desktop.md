@@ -1,4 +1,12 @@
-# Zayed Studio · Desktop 0.24
+# Zayed Studio · Desktop 0.25
+
+## Board finishes and tool windows
+
+Open [the oak sample](Tests/Oak25.FCStd) and select **Wood Base** in the tree. For an ordinary extrusion, select its face and choose **Fabrication → Board** first. Pick **Birch plywood**, **Oak**, **Walnut** or **MDF**, set **Grain angle** (0–180° for directional materials) and press **Apply**. Leave thickness and kerf unchanged for a finish-only comparison. MDF has no directional grain.
+
+The viewport uses locally generated, repeating textures and three camera-relative lights. The appearance is a design preview. It does not simulate burn depth or reproduce an individual sheet. Flat cut walls are shaded darker. Assemblies retain per-panel colours with a plywood pattern. Fold study carries the pattern with the flat sheet. The static folded view uses an approximate projection that may have seams at bends. Tool previews can still use the blue selection colour. DXF and geometry exports do not embed the viewport textures.
+
+افتح [عينة البلوط](Tests/Oak25.FCStd) واختار **Wood Base** من الشجرة. لو عندك بثق عادي، اختار الوش ثم **Fabrication → Board**. غيّر الخامة واتجاه العروق واضغط **Apply**. سيب السمك وعرض القص زي ما هما لو بتقارن شكل الخامات بس. العروق تقريبية للتصميم، والـMDF من غير اتجاه عروق.
 
 English is the startup language. Use **AR · EN** to switch languages and mirror the panels. Search the **Feature Tree**, select a feature and edit its **Parameters**. Apply a group of sketch dimensions in one undo step. The lower view bar controls orientation, grid, dimensions and panel visibility. Click a visible cube face for a straight-on view outside drawing mode.
 

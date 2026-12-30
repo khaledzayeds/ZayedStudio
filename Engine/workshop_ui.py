@@ -124,7 +124,10 @@ class Pricing(W.QDialog):
         area,self.parts=S.material_area(self.d)
         self.auto=area is not None
         old=self.d.getObject('ZayedEstimate')
-        lay=W.QVBoxLayout(self)
+        if not App.GuiUp:
+            from workspace_ui import tool_layout
+            lay=tool_layout(self,'Cost')
+        else:lay=W.QVBoxLayout(self)
         title=W.QLabel(z.t('Net area from applied geometry/المساحة من الموديل المعتمد' if self.auto else 'Enter net area manually/أدخل المساحة يدويًا'))
         lay.addWidget(title)
         form=W.QFormLayout()
@@ -145,6 +148,7 @@ class Pricing(W.QDialog):
         lay.addWidget(self.summary)
         acts=W.QHBoxLayout();lay.addLayout(acts)
         self.savebtn=W.QPushButton(z.t('Save inputs/حفظ القيم'))
+        self.savebtn.setObjectName('action')
         self.csvbtn=W.QPushButton(z.t('Export CSV/تصدير CSV'))
         self.savebtn.clicked.connect(lambda:z.run(self.persist))
         self.csvbtn.clicked.connect(lambda:z.run(self.csv))

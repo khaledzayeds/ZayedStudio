@@ -69,7 +69,8 @@ class Editor(W.QDialog):
         super().__init__(w)
         self.setWindowTitle(w.t('Panel/لوح'))
         self.setMinimumWidth(330)
-        lay=W.QVBoxLayout(self)
+        from workspace_ui import tool_layout
+        lay=tool_layout(self,'ISO')
         p=J.root(w.d)
         seq=J.parts(w.d)
         data=J.config(p)
