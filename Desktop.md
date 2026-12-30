@@ -1,4 +1,12 @@
-# Zayed Studio · Desktop 0.33
+# Zayed Studio · Desktop 0.34
+
+## Insert a part or derive a new one
+
+**Assembly → Insert part** brings STEP solids or visible FCStd solids into the active document. Set an offset in world coordinates. Inserted items are independent solids. If the source document is open, the current in-memory geometry is used. Use **Bodies → Linked copy** for further copies in this document.
+
+Select a planar face and click **Convert face** in the inspector. Zayed Studio creates a new body with a sketch linked to the entire face including holes. Finish and extrude to build a matching part. Change the original dimensions to adjust the outline or draw additional geometry on the new sketch. Inspect face references after edits that change topology.
+
+من **تجميع ← إدراج قطعة** اختار ملف STEP أو FCStd وحدّد الإزاحة. النسخة مستقلة عن الملف الخارجي. لإنشاء قطعة على وجه قائم اختار الوجه المستوي واضغط **تحويل الوجه** ثم **إنهاء** و**بثق**. عدّل أبعاد الحدود الأصلية من القطعة الأولى.
 
 ## Linked design and flat stock
 

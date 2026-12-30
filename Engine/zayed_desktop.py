@@ -26,6 +26,7 @@ from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
 import vector_sketch as VS, vector_ui as VUI
 import face_mate as FM, mate_ui, drive_ui
+import context_parts as CP
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
@@ -227,6 +228,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('STEP',lambda:self.export('STEP'))
         if i==6:
             import joint_preview
+            add('Insert part/إدراج قطعة',lambda:CP.load(self))
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
             add('Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
@@ -341,7 +343,7 @@ class Studio(W.QMainWindow,ExportActions):
         if FM.ours(o):
             self.ribbon(6)
             return
-        if not o or not (o.TypeId in M.SOLIDS or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
+        if not o or not (o.TypeId in M.SOLIDS+M.BOOL or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
         try:sub=O.nearest(o,point)
         except ValueError as e:
             self.statusBar().showMessage(str(e),5000);return
@@ -383,6 +385,7 @@ class Studio(W.QMainWindow,ExportActions):
         f.addWidget(W.QLabel(o.Label))
         if self.face:
             f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
+            self.button(f,'Convert face/تحويل الوجه',lambda:CP.convert(self),'action')
             self.button(f,'Import Vector/استيراد متجهي',lambda:VUI.editor(self),'action')
             self.button(f,'Import artwork/استيراد زخرفة',lambda:ARTUI.editor(self),'action')
             if wood.base(o):self.button(f,'Wood Bend/ثنية خشب',lambda:BU.start(self),'action')
@@ -712,6 +715,7 @@ class Studio(W.QMainWindow,ExportActions):
         if not n:return
         o=self.d.getObject(n.data(0,Q.UserRole))
         def supported(f):
+            if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True
             if FM.ours(f):return True
             if ART.ours(f) or VS.sketch(f) or VS.feature(f):return True
             return f.TypeId in (M.SK,)+M.SOLIDS+M.BOOL or BP.ours(f) or O.linked(f) or F.ours(f)
