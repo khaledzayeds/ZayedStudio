@@ -9,6 +9,7 @@ V=App.Vector
 names={'Loft':'وصل مقاطع','Sweep':'مسح','Revolve':'دوران','Spline 3D':'سبلاين ثلاثي','Polyline 3D':'خطوط ثلاثية','Bezier':'بيزيه','Surface loft':'وصل سطحي','Surface sweep':'مسح سطحي','Planar face':'سطح مستو','Ruled surface':'سطح مسطر'}
 live={24:['Loft','Sweep','Revolve','Move section','Loft example'],25:list(F.CURVES)+['Edit points'],6:['Loft','Sweep','Ruled surface','Planar face']}
 names['Thicken']='إضافة سمك'
+names.update({'Guided patch':'سطح موجّه','Round sweep':'مسح دائري'})
 def title(z,mode):return z.t(mode+'/'+names[mode])
 def select(z,o):
     Gui.Selection.clearSelection()

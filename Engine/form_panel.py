@@ -45,12 +45,19 @@ class FormPanel(PickPanel):
         self.sources=list(dict.fromkeys(s for s in profiles+shapes+list(obj.Sources if obj else []) if s.Name not in blocked))
         if not self.sources:raise ValueError(w.t('Create a sketch, curve or body first/ارسم مقطع أو منحنى أو جسم الأول'))
         self.kind=W.QComboBox()
+        if mode=='Round sweep':
+            self.diameter=w.spin(obj.SignedThickness if obj else 4,.001)
+            self.diameter.setKeyboardTracking(False)
+            lay.addWidget(W.QLabel(w.t('Diameter • mm/القطر مم')))
+            lay.addWidget(self.diameter)
+            self.diameter.valueChanged.connect(self.queue)
         self.kind.addItems([w.t(x) for x in ('Edge or sketch/حافة أو اسكتش','Face perimeter/محيط الوجه')])
         if mode=='Planar face':self.kind.setCurrentIndex(1)
-        lay.addWidget(self.kind)
+        if mode!='Round sweep':lay.addWidget(self.kind)
         note=W.QLabel(w.t('Click profiles in order. For a face only the outer perimeter is used./اختار المقاطع بالترتيب. للوجه بنستخدم المحيط الخارجي فقط.'))
         note.setWordWrap(True)
-        lay.addWidget(note)
+        if mode!='Round sweep':lay.addWidget(note)
+        else:self.hint=w.t('Pick an open path/اختار مسار مفتوح')
         self.rows=[]
         self.options=[s for s in self.sources if F.source(s)]
         for ref in refs:self.addOption(ref)
@@ -93,6 +100,7 @@ class FormPanel(PickPanel):
         i=len(self.rows)
         label=('Profile/المقطع','Path/المسار')[i] if self.mode in F.SWEEPS else f'Section {i+1}/مقطع {i+1}'
         if self.mode=='Thicken':label='Surface/السطح'
+        if self.mode=='Round sweep':label='Path/المسار'
         self.selector(self.rowLayout,label)
         row=W.QComboBox()
         row.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -239,6 +247,7 @@ class FormPanel(PickPanel):
             if ref:self.markShape(F.wire(ref),i)
         if None in refs:raise ValueError(self.w.t('Select the highlighted section/اختار المقطع المحدد'))
         args=dict(refs=refs)
+        if self.mode=='Round sweep':args['thickness']=self.diameter.value()
         if self.mode in ('Loft','Surface loft'):args['ruled']=self.straight.isChecked()
         if self.mode=='Revolve':args.update(axis=self.axis.currentText(),angle=self.angle.value())
         return args
@@ -260,6 +269,10 @@ class FormPanel(PickPanel):
             self.info.setText(f'{shape.Length:.3f} mm')
         else:
             self.drawShape(shape,(.22,.8,.84),.65)
+            if self.mode=='Round sweep':
+                self.dimension(shape.BoundBox.Center,'Ø',self.diameter)
+                self.info.setText(f'{shape.Volume:.2f} mm³')
+                return
             if self.mode=='Thicken':
                 self.dimension(shape.BoundBox.Center,self.w.t('Thickness/السمك'),self.depth)
                 self.info.setText(f'{shape.Volume:.2f} mm³')
@@ -318,7 +331,7 @@ class MoveSection(PickPanel):
             moved=F.wire(s).copy()
             moved.translate(self.origin-s.Placement.Base)
             for o in forms:
-                trial=F.build(o.Operation,F.sections(o),axis=o.Axis,angle=o.Degrees,ruled=o.Straight,overrides={s:moved})
+                trial=F.build(o.Operation,F.sections(o),axis=o.Axis,angle=o.Degrees,ruled=o.Straight,overrides={s:moved},thickness=getattr(o,'SignedThickness',1))
                 self.drawShape(trial,(.28,.83,.8),.56)
         self.info.setText(self.w.t('Linked forms/الأشكال المرتبطة')+'  '+str(len(forms)))
 

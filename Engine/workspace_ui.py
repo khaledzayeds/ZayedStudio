@@ -147,6 +147,8 @@ PATHS={
 'Relations':'M9 6L12 3A6 6 0 0 1 21 12L17 16 M7 8L3 12A6 6 0 0 0 12 21L16 17 M8 16L16 8',
 'Artwork':'M12 1L15 8 23 12 15 16 12 23 9 16 1 12 9 8Z M9 12L12 9 15 12 12 15Z',
 'Loft':'M2 18Q12 10 22 18Q12 26 2 18L6 5Q12 0 18 5L22 18 M6 5Q12 10 18 5',
+'Guided':'M2 18Q6 1 20 4L22 13Q10 11 6 22Z M4 20Q9 7 21 8 M8 7L13 15',
+'Round':'M4 18Q4 3 18 3L19 9Q10 8 10 18 M4 18C4 14 10 14 10 18C10 22 4 22 4 18',
 'Thicken':'M2 13Q9 3 22 8V13Q9 8 2 18Z M8 4V1 M5 3L8 1L11 3 M14 16V23 M11 20L14 23L17 20',
 'Sweep':'M2 5Q18 3 20 19 M3 10Q14 9 15 21 M2 5L3 10 M15 21Q20 23 20 19L15 21',
 'Revolve':'M12 1V23 M12 4H19V15H12 M6 12C-6 21 23 25 22 15 M5 8L6 13 1 13',
@@ -224,7 +226,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.38')
+    logo.setToolTip('Zayed Studio  ·  0.40')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

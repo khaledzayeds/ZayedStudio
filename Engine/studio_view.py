@@ -25,6 +25,9 @@ def actor(points,cells,color,lines=False):
         normals=vtkPolyDataNormals();normals.SetInputData(pd)
         normals.SetFeatureAngle(42);normals.ConsistencyOn()
         mapper.SetInputConnection(normals.GetOutputPort())
+    return mapped_actor(mapper,color,lines)
+
+def mapped_actor(mapper,color,lines=False):
     ob=vtkActor();ob.SetMapper(mapper)
     mat=ob.GetProperty();mat.SetColor(*color)
     if lines:mat.LightingOff();mat.SetLineWidth(1.6)
@@ -67,8 +70,11 @@ class Canvas(QVTKRenderWindowInteractor):
         self.notes.render()
         self.GetRenderWindow().Render()
     def rebuild(self,objects,fit=True):
+        import zayed_forms as F
+        previous=getattr(self,'formMeshes',{})
+        self.formMeshes={}
         self.notes.set()
-        self.cancel();self.highlight=None;self.solidPreview=[];self.hidden=[]
+        self.cancel(redraw=False);self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.r.RemoveAllViewProps();self.items={};self.scene=[]
         bounds=[]
         for o in objects:
@@ -95,6 +101,18 @@ class Canvas(QVTKRenderWindowInteractor):
             if hasattr(o,'Assembly') and o.Name.startswith('Board'):
                 tint=[(.94,.64,.35),(.63,.36,.21),(.99,.81,.51),(.81,.47,.26)][int(o.Name[5:] or 0)%4]
             cached=vector_display.cached(o) if profile else None
+            # Only Studio forms replace their whole TopoShape on every edit.
+            # Cache one frame of mesh data, never mutable selection actors.
+            reuse=F.ours(o) and not (board or panel or profile)
+            entry=previous.get(o.Name) if reuse else None
+            if entry and entry[0].isEqual(s):
+                _,points,t,mesh,lines=entry
+                self.formMeshes[o.Name]=entry
+                self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
+                for a in (mapped_actor(mesh,tint),mapped_actor(lines,(.045,.15,.22),True)):
+                    self.r.AddActor(a);self.items[a]=o.Name
+                continue
+            mesh=None
             if cached or s.Faces:
                 if cached:points,t=cached
                 else:
@@ -102,6 +120,7 @@ class Canvas(QVTKRenderWindowInteractor):
                     points=[tuple(p) for p in v]
                 self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
                 a=actor(points,t,tint);self.r.AddActor(a);self.items[a]=o.Name
+                if reuse:mesh=a.GetMapper()
                 if hasattr(o,'VectorData'):
                     a.GetProperty().SetColor(.18,.94,.8)
                     a.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
@@ -123,6 +142,7 @@ class Canvas(QVTKRenderWindowInteractor):
             if paths:
                 a=strokes(paths,(.18,.095,.045) if board or panel else (.045,.15,.22) if s.Faces else (1,.71,.19))
                 if board or panel:a.GetProperty().SetLineWidth(1.05)
+                if mesh is not None:self.formMeshes[o.Name]=(s,points,t,mesh,a.GetMapper())
                 self.r.AddActor(a);self.items[a]=o.Name
         self.bounds=tuple((min if i%2==0 else max)(b[i] for b in bounds) for i in range(6)) if bounds else (-80,160,-65,145,-20,40)
         for a in [self.grid]+self.axes:
@@ -252,7 +272,7 @@ class Canvas(QVTKRenderWindowInteractor):
             for a in [self.grid]+self.axes:a.VisibilityOff()
         else:self.view('top')
         self.mode=mode;self.setCursor(Q.CrossCursor);self.setFocus();self.draw()
-    def cancel(self):
+    def cancel(self,redraw=True):
         if hasattr(self,'numeric'):self.numeric.reset()
         self.awaiting=False
         for a in getattr(self,'bodyHidden',[]):a.VisibilityOn()
@@ -264,7 +284,8 @@ class Canvas(QVTKRenderWindowInteractor):
             self.r.ResetCamera(self.bounds)
         if self.preview:self.r.RemoveActor(self.preview)
         for a in [self.grid]+self.axes:a.SetVisibility(self.gridOn)
-        self.preview=None;self.anchor=None;self.mode='';self.start=None;self.unsetCursor();self.draw()
+        self.preview=None;self.anchor=None;self.mode='';self.start=None;self.unsetCursor()
+        if redraw:self.draw()
     def mousePressEvent(self,e):
         self.setFocus();p=e.position()
         if not self.mode and e.button()==Q.LeftButton and self.notes.orient(p):return

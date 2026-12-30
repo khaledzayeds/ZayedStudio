@@ -54,6 +54,17 @@ def instances(s,kind,c):
         for i in range(count):yield placed(s,V(),axis,i*step,pivot)
     else:raise ValueError(kind)
 
+def separated(a,b,delta):
+    """Reject only if exact geometry bounds are disjoint in a shared frame."""
+    if delta.Length<1e-7 or not hasattr(a,'optimalBoundingBox'):return False
+    frame=A.Placement(V(),A.Rotation(delta,V(1,0,0)))
+    def bounds(s):
+        q=s.copy()
+        q.Placement=frame.multiply(q.Placement)
+        return q.optimalBoundingBox(False)
+    x,y=bounds(a),bounds(b)
+    return x.XMax+1e-5<y.XMin or y.XMax+1e-5<x.XMin
+
 def build(src,kind,c):
     if not source_ok(src):raise ValueError('Invalid source • راجع الجسم الأصلي')
     shapes=list(instances(src.Shape,kind,c))
@@ -70,6 +81,14 @@ def build(src,kind,c):
         active=[j for j in active if getattr(bounds[j],hi)>getattr(b,lo)]
         for j in active:
             if not b.intersect(bounds[j]):continue
+            if kind=='Circular':
+                # A common rotation preserves intersection volume. A complete
+                # turn also identifies opposite signed steps across the seam.
+                gap=abs(i-j)
+                if abs(c['Degrees'])==360:gap=min(gap,c['Count']-gap)
+                if gap in tested:continue
+                tested.add(gap)
+                if separated(shapes[i],shapes[j],b.Center-bounds[j].Center):continue
             if kind=='Linear':
                 row,col=divmod(i,c['Count'])
                 r,k=divmod(j,c['Count'])

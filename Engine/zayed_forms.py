@@ -6,7 +6,7 @@ CURVES=('Spline 3D','Polyline 3D','Bezier')
 LOFTS=('Loft','Surface loft','Ruled surface')
 SWEEPS=('Sweep','Surface sweep')
 SOLIDS=('Loft','Sweep','Revolve')
-SURFACES=('Surface loft','Surface sweep','Ruled surface','Planar face')
+SURFACES=('Surface loft','Surface sweep','Ruled surface','Planar face','Guided patch')
 def surface(o):
     return ours(o) and o.Operation in SURFACES and o.Shape.Faces and not o.Shape.Solids
 def ours(o):
@@ -28,15 +28,39 @@ def wire(s):
     w=Part.Wire(groups[0])
     if not w.isValid():raise ValueError('Invalid wire • مسار غير صالح')
     return w
+def patch(points,angle):
+    # Each row specifies corresponding poles of the left, middle and right
+    # Bezier rails. Solve the quadratic transverse pole so S(u,.5) hits M(u).
+    n=len(points)//3
+    if len(points)!=3*n or not 2<=n<=10:
+        raise ValueError('Use 2–10 rows of three XYZ points • مطلوب من صفين إلى عشرة')
+    poles=[]
+    for i in range(0,len(points),3):
+        a,m,b=points[i:i+3]
+        if min((a-m).Length,(b-m).Length,(a-b).Length)<.001:
+            raise ValueError('Separate the three rails • افصل خطوط التوجيه')
+        poles.append([a,m*2-(a+b)*.5,b])
+    bs=Part.BSplineSurface()
+    bs.buildFromPolesMultsKnots(poles,[n,n],[3,3],[0.,1.],[0.,1.],False,False,n-1,2)
+    face=bs.toShape()
+    if face.Area<1e-7 or not face.isValid():raise ValueError('Invalid patch • راجع السطح')
+    face.rotate(V(),V(0,0,1),angle)
+    return face
+
+def offset(base,thickness):
+    result=base.makeOffsetShape(thickness,1e-5,fill=True)
+    if result.isNull() or len(result.Solids)!=1 or not result.isValid() or result.Volume<=1e-8:
+        raise ValueError('Reduce thickness or reverse direction • قلل السمك أو اعكس الاتجاه')
+    return result
+
 def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,overrides=None,thickness=1):
+    if mode=='Guided patch':
+        face=patch(points,angle)
+        return offset(face,thickness) if thickness else face
     if mode=='Thicken':
         if len(refs)!=1 or not surface(refs[0]) or 'Invalid' in refs[0].State or abs(thickness)<.001:
             raise ValueError('Choose a surface and nonzero thickness • اختار سطح وسمك غير صفري')
-        base=refs[0].Shape
-        result=base.makeOffsetShape(thickness,1e-5,fill=True)
-        if result.isNull() or len(result.Solids)!=1 or not result.isValid() or result.Volume<=1e-8:
-            raise ValueError('Reduce thickness or reverse direction • قلل السمك أو اعكس الاتجاه')
-        return result
+        return offset(refs[0].Shape,thickness)
     if mode in CURVES:
         pts=list(points)
         if len(pts)<(2 if mode=='Polyline 3D' else 3) or any((p-q).Length<1e-6 for i,p in enumerate(pts) for q in pts[:i]):
@@ -52,6 +76,16 @@ def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,ove
     ids=[(s[0].Name,s[1]) if isinstance(s,tuple) else (s.Name,'') for s in refs]
     if len(set(ids))!=len(refs):raise ValueError('Repeated section • مقطع مكرر')
     ws=[overrides[s] if overrides and s in overrides else wire(s) for s in refs]
+    if mode=='Round sweep':
+        if len(ws)!=1 or ws[0].isClosed() or thickness<=0:
+            raise ValueError('Select an open path and positive diameter • اختار مسار مفتوح وقطر موجب')
+        edge=ws[0].OrderedEdges[0]
+        t=edge.FirstParameter if edge.Orientation=='Forward' else edge.LastParameter
+        circle=Part.Wire([Part.makeCircle(thickness/2,edge.valueAt(t),edge.tangentAt(t))])
+        tube=ws[0].makePipeShell([circle],True,False)
+        if not tube.isValid() or len(tube.Solids)!=1 or tube.Volume<=1e-8:
+            raise ValueError('Check curvature and diameter • راجع الانحناء والقطر')
+        return tube
     if mode in SOLIDS and any(not w.isClosed() for w in (ws if mode=='Loft' else ws[:1])):
         raise ValueError('Solid needs closed sections • اقفل محيط المقطع أولا')
     if mode in LOFTS and len(ws)>=2:
@@ -101,7 +135,7 @@ def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,
                 v.LineColor=(.06,.24,.32)
                 v.LineWidth=3 if mode in CURVES else 1.5
                 if mode not in SOLIDS and mode not in CURVES:v.Lighting='Two side'
-        if mode=='Thicken':
+        if mode in ('Thicken','Guided patch','Round sweep'):
             if obj is None:
                 o.addProperty('App::PropertyFloat','SignedThickness','Studio')
                 o.setEditorMode('SignedThickness',1)

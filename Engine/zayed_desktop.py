@@ -207,7 +207,7 @@ class Studio(W.QMainWindow,ExportActions):
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
                 add(k,lambda k=k:self.pencil.duplicate(k.split('/')[0]))
             add('Cancel/إلغاء',lambda:self.pencil.stop() if self.pencil.active else self.v.cancel())
-        for m in {0:F.SOLIDS,2:F.CURVES,3:F.SURFACES+('Thicken',)}.get(i,()):
+        for m in {0:F.SOLIDS+('Round sweep',),2:F.CURVES,3:F.SURFACES+('Thicken',)}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
             add('Artwork/زخرفة SVG · DXF',lambda:ARTUI.editor(self),True)
@@ -842,7 +842,10 @@ class Studio(W.QMainWindow,ExportActions):
             self.v.view('iso')
     def form(self,m,o=None):
         if S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start new part/افتح بارت جديد'))
-        from form_panel import FormPanel
+        if m=='Guided patch':
+            from guided_panel import GuidedPanel as FormPanel
+        else:
+            from form_panel import FormPanel
         dlg=FormPanel(self,m,o)
         if dlg.exec():
             self.changed(dlg.resultObject);self.v.view('iso')
