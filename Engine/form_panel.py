@@ -18,6 +18,27 @@ class FormPanel(PickPanel):
             return
         self.hint=w.t('Select sections in sequence • click a row to replace it/اختار المقاطع بالترتيب • اضغط على صف لتغييره')
         blocked={x.Name for x in [obj,*obj.InListRecursive]} if obj else set()
+        if mode=='Thicken':
+            self.hint=w.t('Pick a surface • click the thickness to edit/اختار سطح واضغط على السمك لتعديله')
+            self.sources=[s for s in w.d.Objects if s.Name not in blocked and F.surface(s)]
+            if not self.sources:raise ValueError(w.t('Create a surface first/اعمل سطح الأول'))
+            self.options=list(self.sources)
+            self.rows=[]
+            self.rowLayout=W.QVBoxLayout()
+            lay.addLayout(self.rowLayout)
+            self.minCount=1
+            value=obj.SignedThickness if obj else 1
+            self.depth=w.spin(abs(value),.001)
+            self.depth.setKeyboardTracking(False)
+            lay.addWidget(W.QLabel(w.t('Thickness • mm/السمك مم')))
+            lay.addWidget(self.depth)
+            self.reverse=W.QCheckBox(w.t('Reverse direction/عكس الاتجاه'))
+            self.reverse.setChecked(value<0)
+            lay.addWidget(self.reverse)
+            self.depth.valueChanged.connect(self.queue)
+            self.reverse.toggled.connect(self.preview)
+            self.append(obj.Sources[0] if obj else w.item() if w.item() in self.sources else None)
+            return
         shapes=[o for o in w.visible_objects(w.d) if o.Shape.Faces]
         profiles=[o for o in w.d.Objects if F.source(o) and not o.Shape.isNull()]
         refs=F.sections(obj) if obj else []
@@ -71,6 +92,7 @@ class FormPanel(PickPanel):
     def append(self,ref):
         i=len(self.rows)
         label=('Profile/المقطع','Path/المسار')[i] if self.mode in F.SWEEPS else f'Section {i+1}/مقطع {i+1}'
+        if self.mode=='Thicken':label='Surface/السطح'
         self.selector(self.rowLayout,label)
         row=W.QComboBox()
         row.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -99,6 +121,7 @@ class FormPanel(PickPanel):
         if self.curve or not name:return
         src=self.w.d.getObject(name)
         if src not in self.sources:return
+        if self.mode=='Thicken':return src,''
         key=''
         if not F.source(src):
             face=self.kind.currentIndex()==1
@@ -114,6 +137,9 @@ class FormPanel(PickPanel):
         if self.curve or not name:return
         pair=self.candidate(name,point)
         if not pair:
+            if self.mode=='Thicken':
+                self.info.setText(self.hint)
+                return
             self.info.setText(self.w.t('Click nearer an edge or choose Face perimeter/اقترب من الحافة أو اختار محيط الوجه'))
             return
         ref=pair if pair[1] else pair[0]
@@ -205,6 +231,10 @@ class FormPanel(PickPanel):
     def args(self):
         if self.curve:return dict(points=self.points,closed=self.closed.isChecked())
         refs=[self.options[row.currentIndex()-1] if row.currentIndex()>0 else None for row in self.rows]
+        if self.mode=='Thicken':
+            if not refs[0]:raise ValueError(self.hint)
+            self.markShape(refs[0].Shape,0)
+            return dict(refs=refs,thickness=self.depth.value()*(-1 if self.reverse.isChecked() else 1))
         for i,ref in enumerate(refs):
             if ref:self.markShape(F.wire(ref),i)
         if None in refs:raise ValueError(self.w.t('Select the highlighted section/اختار المقطع المحدد'))
@@ -230,6 +260,10 @@ class FormPanel(PickPanel):
             self.info.setText(f'{shape.Length:.3f} mm')
         else:
             self.drawShape(shape,(.22,.8,.84),.65)
+            if self.mode=='Thicken':
+                self.dimension(shape.BoundBox.Center,self.w.t('Thickness/السمك'),self.depth)
+                self.info.setText(f'{shape.Volume:.2f} mm³')
+                return
             if self.mode=='Revolve':self.dimension(shape.BoundBox.Center,'Angle',self.angle)
             self.info.setText(f'{shape.Area:.2f} mm²')
     def commit(self):

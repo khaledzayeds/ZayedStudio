@@ -7,7 +7,7 @@ import body_pattern as P
 OPS={'Union':'Part::Fuse','Subtract':'Part::Cut','Intersect':'Part::Common'}
 
 def operands(d):
-    used={x.Name for o in d.Objects if o.TypeId in M.BOOL
+    used={x.Name for o in d.Objects if M.boolean(o)
           for x in ((o.Base,) if getattr(o,'KeepTool',False) else (o.Base,o.Tool)) if x}
     for o in d.Objects:
         if hasattr(o,'TabEdge'):
@@ -24,8 +24,9 @@ def operands(d):
     return used|{o.Source.Name for o in d.Objects if P.ours(o) and o.PatternKind!='Instance' and o.Source}
 
 def available(d):
+    import zayed_forms as F
     used=operands(d)
-    return [o for o in d.Objects if (o.TypeId in (M.BODY,)+M.BOOL or P.ours(o)
+    return [o for o in d.Objects if (o.TypeId==M.BODY or M.boolean(o) or P.ours(o) or F.ours(o)
             or hasattr(o,'JointSource') or getattr(o,'InsertedSolid',False) or (getattr(o,'VectorProfile',None) and o.Visibility))
             and o.Name not in used and not o.Shape.isNull() and o.Shape.Solids]
 
@@ -51,19 +52,34 @@ def preview(op,a,b):
         raise ValueError('Tool misses target • مفيش تداخل')
     return shape
 
+class CompoundBoolean:
+    """Use the same whole compound as the preview, including every instance."""
+    def dumps(self):return None
+    def loads(self,state):pass
+    def execute(self,obj):
+        obj.Shape=preview(obj.StudioBoolean,obj.Base,obj.Tool)
+
 def combine(op,a,b):
     d=a.Document
     if a not in available(d) or b not in available(d):raise ValueError('Select available bodies • اختار جسمين متاحين')
     expected=preview(op,a,b)
     with M.transaction(d,op):
-        obj=d.addObject(OPS['Subtract' if op=='Slot' else op],op)
+        if any(len(src.Shape.Solids)>1 or P.ours(src) or hasattr(src,'StudioBoolean') for src in (a,b)):
+            obj=d.addObject('Part::FeaturePython',op)
+            obj.addProperty('App::PropertyString','StudioBoolean','Studio')
+            obj.StudioBoolean=op
+            obj.setEditorMode('StudioBoolean',1)
+            for key in ('Base','Tool'):obj.addProperty('App::PropertyLink',key,'Studio')
+            obj.Proxy=CompoundBoolean()
+        else:
+            obj=d.addObject(OPS['Subtract' if op=='Slot' else op],op)
+            obj.Refine=True
         if op=='Slot':
             obj.addProperty('App::PropertyBool','KeepTool','Joint')
             obj.KeepTool=True
             obj.Label='Slot · '+a.Label+' ← '+b.Label
         obj.Base=a
         obj.Tool=b
-        obj.Refine=True
         d.recompute()
         if obj.Shape.isNull() or abs(obj.Shape.Volume-expected.Volume)>max(.0001,expected.Volume*1e-7):
             raise ValueError('Invalid boolean • العملية غير صالحة')

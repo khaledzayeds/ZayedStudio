@@ -50,9 +50,9 @@ def working(o):
     if SJ.ours(o):return True
     if FM.ours(o):return True
     if ART.ours(o) or VS.sketch(o) or VS.feature(o):return True
-    return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
+    return BP.ours(o) or o.TypeId==M.BODY or M.boolean(o) or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
-    used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources if F.source(s)}
+    used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources if F.source(s) or o.Operation=='Thicken'}
     used.update(BO.operands(d))
     for body in M.bodies(d):
         if body.Name in used:used.update(k.Name for k in body.Group)
@@ -207,7 +207,7 @@ class Studio(W.QMainWindow,ExportActions):
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
                 add(k,lambda k=k:self.pencil.duplicate(k.split('/')[0]))
             add('Cancel/إلغاء',lambda:self.pencil.stop() if self.pencil.active else self.v.cancel())
-        for m in {0:F.SOLIDS,2:F.CURVES,3:('Surface loft','Surface sweep','Ruled surface','Planar face')}.get(i,()):
+        for m in {0:F.SOLIDS,2:F.CURVES,3:F.SURFACES+('Thicken',)}.get(i,()):
             add(m+'/'+U.names[m],lambda m=m:self.form(m))
         if i==4:
             add('Artwork/زخرفة SVG · DXF',lambda:ARTUI.editor(self),True)
@@ -350,7 +350,7 @@ class Studio(W.QMainWindow,ExportActions):
         if FM.ours(o):
             self.ribbon(6)
             return
-        if not o or not (o.TypeId in M.SOLIDS+M.BOOL or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
+        if not o or not (o.TypeId in M.SOLIDS or M.boolean(o) or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
         try:sub=O.nearest(o,point)
         except ValueError as e:
             self.statusBar().showMessage(str(e),5000);return
@@ -425,7 +425,7 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(W.QLabel(self.t('Solids/مجسمات')+'   × '+str(len(o.Shape.Solids))))
             self.button(f,'Edit operation/تعديل العملية',lambda:PU.open_editor(self,o.PatternKind,o),'action')
             self.button(f,o.Source.Label,lambda:self.pick(o.Source.Name))
-        elif o.TypeId in M.BOOL:
+        elif M.boolean(o):
             for operand in (o.Base,o.Tool):
                 self.button(f,operand.Label,lambda obj=operand:self.pick(obj.Name))
         elif o.TypeId in M.FACE_OPS:
@@ -513,7 +513,11 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title('%.2f mm³'%(p.area*abs(h))))
         elif hasattr(o,'Shape') and not o.Shape.isNull():
             f.addWidget(title('%.2f mm²'%o.Shape.Area))
-            if o.Shape.Solids:f.addWidget(title('%.2f mm³'%o.Shape.Volume))
+            solids=o.Shape.Solids
+            if solids:
+                # Integrate each curved solid around its own reference point.
+                volume=sum(s.Volume for s in solids) if BP.ours(o) else o.Shape.Volume
+                f.addWidget(title('%.2f mm³'%volume))
         f.addStretch()
     def board(self):
         if len(M.bodies(self.d))>1:raise ValueError(self.t("Wood Base needs a single body/لوح الخشب يحتاج جسم واحد"))
@@ -735,7 +739,7 @@ class Studio(W.QMainWindow,ExportActions):
             if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True
             if FM.ours(f):return True
             if ART.ours(f) or VS.sketch(f) or VS.feature(f):return True
-            return f.TypeId in (M.SK,)+M.SOLIDS+M.BOOL or BP.ours(f) or O.linked(f) or F.ours(f)
+            return f.TypeId in (M.SK,)+M.SOLIDS or M.boolean(f) or BP.ours(f) or O.linked(f) or F.ours(f)
         items=FD.dependents(o)
         if not all(supported(f) for f in items):
             raise ValueError(self.t('Select a regular part feature/اختار عملية من قطعة عادية'))

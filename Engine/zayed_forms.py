@@ -6,6 +6,9 @@ CURVES=('Spline 3D','Polyline 3D','Bezier')
 LOFTS=('Loft','Surface loft','Ruled surface')
 SWEEPS=('Sweep','Surface sweep')
 SOLIDS=('Loft','Sweep','Revolve')
+SURFACES=('Surface loft','Surface sweep','Ruled surface','Planar face')
+def surface(o):
+    return ours(o) and o.Operation in SURFACES and o.Shape.Faces and not o.Shape.Solids
 def ours(o):
     return isinstance(getattr(o,'Proxy',None),Form)
 def source(o):
@@ -25,7 +28,15 @@ def wire(s):
     w=Part.Wire(groups[0])
     if not w.isValid():raise ValueError('Invalid wire • مسار غير صالح')
     return w
-def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,overrides=None):
+def build(mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,overrides=None,thickness=1):
+    if mode=='Thicken':
+        if len(refs)!=1 or not surface(refs[0]) or 'Invalid' in refs[0].State or abs(thickness)<.001:
+            raise ValueError('Choose a surface and nonzero thickness • اختار سطح وسمك غير صفري')
+        base=refs[0].Shape
+        result=base.makeOffsetShape(thickness,1e-5,fill=True)
+        if result.isNull() or len(result.Solids)!=1 or not result.isValid() or result.Volume<=1e-8:
+            raise ValueError('Reduce thickness or reverse direction • قلل السمك أو اعكس الاتجاه')
+        return result
     if mode in CURVES:
         pts=list(points)
         if len(pts)<(2 if mode=='Polyline 3D' else 3) or any((p-q).Length<1e-6 for i,p in enumerate(pts) for q in pts[:i]):
@@ -66,13 +77,14 @@ def sections(o):
 
 class Form:
     def execute(self,o):
-        o.Shape=build(o.Operation,sections(o),o.Points,o.Axis,o.Degrees,o.Straight,o.Closed)
+        o.Shape=build(o.Operation,sections(o),o.Points,o.Axis,o.Degrees,o.Straight,o.Closed,
+                      thickness=getattr(o,'SignedThickness',1))
 def check(d):
     for o in d.Objects:
         if ours(o) and ('Invalid' in o.State or o.Shape.isNull() or not o.Shape.isValid()):
             raise ValueError(o.Label+' • '+o.getStatusString())
-def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,obj=None):
-    build(mode,refs,points,axis,angle,ruled,closed)
+def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,obj=None,thickness=1):
+    build(mode,refs,points,axis,angle,ruled,closed,thickness=thickness)
     with transaction(d,mode):
         o=obj
         if o is None:
@@ -89,6 +101,11 @@ def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,
                 v.LineColor=(.06,.24,.32)
                 v.LineWidth=3 if mode in CURVES else 1.5
                 if mode not in SOLIDS and mode not in CURVES:v.Lighting='Two side'
+        if mode=='Thicken':
+            if obj is None:
+                o.addProperty('App::PropertyFloat','SignedThickness','Studio')
+                o.setEditorMode('SignedThickness',1)
+            o.SignedThickness=thickness
         if any(isinstance(s,tuple) for s in refs):
             if not hasattr(o,'SectionLinks'):o.addProperty('App::PropertyLinkSubList','SectionLinks','Studio')
             o.SectionLinks=[s if isinstance(s,tuple) else (s,'') for s in refs]
@@ -101,6 +118,9 @@ def change(d,mode,refs=(),points=(),axis='Z',angle=360,ruled=False,closed=False,
         o.Closed=closed
         d.recompute()
         check(d)
+        for child in o.InListRecursive:
+            if 'Invalid' in child.State:
+                raise ValueError(child.Label+' • '+child.getStatusString())
         if App.GuiUp:
             for s in o.Sources:
                 if source(s):s.Visibility=False
