@@ -92,6 +92,8 @@ def tool_layout(dialog,key,kind=W.QVBoxLayout,existing=False):
     outer.addLayout(inner,1)
     return inner
 PATHS={
+'Concentric':'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 0V24',
+'AxisMate':'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 0V24',
 'Mate':'M2 5H14V10H2Z M10 14H22V19H10Z M6 11V17H8 M18 13V7H16',
 'FaceMate':'M2 5H14V10H2Z M10 14H22V19H10Z M6 11V17H8 M18 13V7H16',
 'Import':'M4 2H14L20 8V13 M14 2V8H20 M4 2V22H13 M13 17H23 M19 13L23 17L19 21',
@@ -166,7 +168,7 @@ GROUPS=[
  [('Surfaces/أسطح','')],
  [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF')],
  [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF')],
- [('Build/تجميع','Mate faces|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
+ [('Build/تجميع','Mate faces|Concentric|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
  [('Bodies/أجسام','New body|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
 SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
        'Rectangle':'Rect/مستطيل','Artwork':'Artwork/زخرفة','Move • Rotate':'Move/تحريك','Wood Base':'Board/لوح',
@@ -212,7 +214,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.28')
+    logo.setToolTip('Zayed Studio  ·  0.29')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

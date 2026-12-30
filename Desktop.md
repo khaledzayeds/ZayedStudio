@@ -1,4 +1,12 @@
-# Zayed Studio · Desktop 0.28
+# Zayed Studio · Desktop 0.29
+
+## Assembly → Concentric
+
+Create two separate solids in one part, each with a cylindrical surface. Use **Bodies → New body** for the second solid. Select the reference part and choose **Assembly → Concentric**. Choose the fixed and moving parts and their cylinder walls by face number, diameter and axis midpoint (X, Y, Z). The dialog prefers a bore on the fixed part and an outer wall on the moving part. Check the preview, especially when several holes have the same diameter.
+
+At zero offset the midpoints of the two cylindrical spans coincide. **Axial offset** is a signed distance in mm along the reference axis. **Rotation** sets the twist in degrees. **Reverse axis** swaps the moving part's ends. Apply and double-click the resulting mate to edit it. Changing the hole position updates the shaft. The diameter difference is an absolute value, not a fit tolerance. Only the selected pair is checked for overlap. Contact, other parts and free mechanical motion are not solved.
+
+افتح [عينة العجلة والمحور](Tests/Axle29.FCStd). من الشجرة اضغط مرتين على **Concentric** لتعديل الإزاحة والدوران وعكس الاتجاه. عند الصفر بيتطابق منتصف طول السطحين الأسطوانيين. اختار الجدار الأسطواني للفتحة والعمود حسب القطر ومكان المركز. فرق القطر المعروض قيمة مطلقة، ومش ضمان لخلوص التصنيع.
 
 ## Assembly → Mate faces
 

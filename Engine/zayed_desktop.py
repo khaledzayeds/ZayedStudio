@@ -225,6 +225,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('STEP',lambda:self.export('STEP'))
         if i==6:
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
+            add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
             add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
             add('Add panel/إضافة لوح',lambda:JU.edit(self))
@@ -388,8 +389,8 @@ class Studio(W.QMainWindow,ExportActions):
         elif FM.ours(o):
             for obj,sub in FM.links(o):
                 f.addWidget(title(obj.Label+' · '+sub))
-            f.addWidget(title('U %.2f   V %.2f mm'%tuple(FM.params(o)[:2])))
-            f.addWidget(title(self.t('Gap/فاصل')+' %.2f mm   %.2f°'%(o.Gap,o.Twist)))
+            if not FM.axial(o):f.addWidget(title('U %.2f   V %.2f mm'%tuple(FM.params(o)[:2])))
+            f.addWidget(title(self.t('Axial offset/إزاحة محورية' if FM.axial(o) else 'Gap/فاصل')+' %.2f mm   %.2f°'%(o.Gap,o.Twist)))
             self.button(f,'Edit mate/تعديل التركيب',lambda:mate_ui.open_editor(self,o),'action')
         elif BP.ours(o):
             f.addWidget(title(self.t(PU.LABELS[o.PatternKind])))

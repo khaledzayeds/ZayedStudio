@@ -1,17 +1,36 @@
-"""A planar mate positions a linked instance while the two source solids remain editable."""
+"""Planar and concentric mates position linked instances of editable solids."""
 import FreeCAD as A, Part
 import face_ops, model as M
 V=A.Vector
 
 def ours(o):return isinstance(getattr(o,'Proxy',None),Mate)
 
-def reference(obj,name):
+def axial(o):return getattr(o,'Concentric',False)
+
+def cylinder_frame(face):
+    surface=face.Surface
+    if not isinstance(surface,Part.Cylinder):
+        raise ValueError('Choose a cylindrical face • اختار وش أسطواني')
+    axis=surface.Axis
+    if axis[max(range(3),key=lambda i:abs(axis[i]))]<0:axis=-axis
+    u,_,a,b=face.ParameterRange
+    p=face.valueAt(u,(a+b)/2)
+    centre=surface.Center+axis*(p-surface.Center).dot(axis)
+    ref=V(0,0,1) if abs(axis.z)<.95 else V(0,1,0)
+    x=ref.cross(axis)
+    x.normalize()
+    return A.Placement(centre,A.Rotation(x,axis.cross(x),axis,'ZXY')),axis
+
+def reference(obj,name,concentric=False):
     face=obj.Shape.getElement(name)
-    if not isinstance(face.Surface,Part.Plane):raise ValueError('Choose a planar face • اختار وجه مستوٍ')
     # A local frame follows a parent's twist as well as its changing face centre.
     placement=obj.Shape.Placement
     local=face.copy()
     local.Placement=placement.inverse().multiply(local.Placement)
+    if concentric:
+        basis,axis=cylinder_frame(local)
+        return placement.multiply(basis),axis
+    if not isinstance(face.Surface,Part.Plane):raise ValueError('Choose a planar face • اختار وجه مستوٍ')
     basis=face_ops.frame(local)
     # Give opposite normals the same U direction. In particular a bottom
     # face on a top face must not acquire an extra half-turn.
@@ -20,22 +39,26 @@ def reference(obj,name):
         basis.Rotation=basis.Rotation.multiply(A.Rotation(V(0,0,1),180))
     return placement.multiply(basis),local.normalAt(0,0)
 
-def pose(base,part,values,normals=None):
+def pose(base,part,values,normals=None,concentric=False,flip=False):
     fixed,a=base
     mobile,b=part
     if fixed==mobile or fixed.Document!=mobile.Document:
         raise ValueError('Choose two different parts • اختار قطعتين مختلفتين')
     if any(len(o.Shape.Solids)!=1 or 'Invalid' in o.State for o in (fixed,mobile)):
         raise ValueError('Each part must be one solid • كل قطعة لازم تكون جسم واحد')
-    dest,n=reference(fixed,a)
-    src,m=reference(mobile,b)
+    dest,n=reference(fixed,a,concentric)
+    src,m=reference(mobile,b,concentric)
     if normals and ((n-normals[0]).Length>1e-5 or (m-normals[1]).Length>1e-5):
         raise ValueError('A mating face changed • راجع وجوه التركيب')
     u,v,gap,angle=values
-    if gap<0:raise ValueError('Negative gap')
-    turn=A.Rotation(V(0,0,1),angle).multiply(A.Rotation(V(1,0,0),180))
+    if concentric and (u or v):raise ValueError('Axial placement cannot shift sideways')
+    if not concentric and gap<0:raise ValueError('Negative gap')
+    turn=A.Rotation(V(0,0,1),angle)
+    if not concentric or flip:turn=turn.multiply(A.Rotation(V(1,0,0),180))
     shift=dest.multiply(A.Placement(V(u,v,gap),turn)).multiply(src.inverse())
-    result=mobile.Shape.copy()
+    # The document's Shape is immutable. Extract a separate location handle
+    # sharing its topology, without deep-copying geometry during recompute.
+    result=Part.makeCompound([mobile.Shape]).childShapes()[0]
     result.Placement=shift.multiply(result.Placement)
     if result.BoundBox.intersect(fixed.Shape.BoundBox):
         if result.common(fixed.Shape).Volume>1e-6:
@@ -52,31 +75,38 @@ class Mate:
     def dumps(self):return None
     def loads(self,state):pass
     def execute(self,o):
-        shape=pose(*links(o),params(o),(o.FixedNormal,o.MovingNormal))
+        shape=pose(*links(o),params(o),(o.FixedNormal,o.MovingNormal),axial(o),getattr(o,'ReverseAxis',False))
         o.Shape=shape
         o.Placement=shape.Placement
 
-def apply(base,part,values,edit=None):
+def apply(base,part,values,edit=None,concentric=False,flip=False):
     fixed,a=base
     mobile,b=part
     doc=fixed.Document
     if edit:
+        if axial(edit)!=concentric:raise ValueError('Check mate type')
         if [x[0] for x in links(edit)]!=[fixed,mobile]:raise ValueError('Check mate sources')
     elif ours(mobile) or any(ours(x) and (x.MatePart[0]==mobile or x.MateBase[0]==mobile or x.MatePart[0]==fixed) for x in doc.Objects):
         raise ValueError('Use the mounted part as the fixed reference • اختار القطعة المركبة كمرجع ثابت')
-    pose(base,part,values)
-    with M.transaction(doc,'Face mate'):
+    pose(base,part,values,concentric=concentric,flip=flip)
+    with M.transaction(doc,'Concentric mate' if concentric else 'Face mate'):
         o=edit
         if not o:
-            o=doc.addObject('Part::FeaturePython','FaceMate')
+            o=doc.addObject('Part::FeaturePython','AxisMate' if concentric else 'FaceMate')
             o.Label='Mate · '+mobile.Label
             for key in ('MateBase','MatePart'):o.addProperty('App::PropertyLinkSub',key,'Mate')
             for key in ('FixedNormal','MovingNormal'):o.addProperty('App::PropertyVector',key,'Mate')
             for key in keys:o.addProperty('App::PropertyFloat',key,'Mate')
             o.Proxy=Mate()
+            if concentric:
+                o.Label='Concentric · '+mobile.Label
+                o.addProperty('App::PropertyBool','Concentric','Mate')
+                o.addProperty('App::PropertyBool','ReverseAxis','Mate')
+                o.Concentric=True
+        if concentric:o.ReverseAxis=flip
         o.MateBase=(fixed,[a]);o.MatePart=(mobile,[b])
-        o.FixedNormal=reference(fixed,a)[1]
-        o.MovingNormal=reference(mobile,b)[1]
+        o.FixedNormal=reference(fixed,a,concentric)[1]
+        o.MovingNormal=reference(mobile,b,concentric)[1]
         for k,x in zip(keys,values):setattr(o,k,x)
         doc.recompute()
         if 'Invalid' in o.State or o.Shape.isNull():raise ValueError(o.getStatusString())
