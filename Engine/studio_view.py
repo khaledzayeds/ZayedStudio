@@ -88,6 +88,9 @@ class Canvas(QVTKRenderWindowInteractor):
             bent=support is not None and support.Name.startswith('WoodBend') and hasattr(support,'Source')
             board=wood.base(support.Source if bent else support)
             panel=hasattr(o,'PanelIndex') or (hasattr(o,'Assembly') and o.Name.startswith('Board'))
+            if getattr(o,'LaserStock','')=='Birch':
+                panel=True
+                tint=(.96,.77,.52)
             if board:tint=wood.materials.get(board.BoardMaterial,tint)
             if hasattr(o,'Assembly') and o.Name.startswith('Board'):
                 tint=[(.94,.64,.35),(.63,.36,.21),(.99,.81,.51),(.81,.47,.26)][int(o.Name[5:] or 0)%4]
