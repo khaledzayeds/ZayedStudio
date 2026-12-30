@@ -8,6 +8,12 @@ OPS={'Union':'Part::Fuse','Subtract':'Part::Cut','Intersect':'Part::Common'}
 
 def operands(d):
     used={x.Name for o in d.Objects if o.TypeId in M.BOOL for x in (o.Base,o.Tool) if x}
+    for o in d.Objects:
+        if getattr(o,'MatePart',None):
+            mobile=o.MatePart[0]
+            used.add(mobile.Name)
+            body=M.owner(mobile)
+            if body:used.add(body.Name)
     return used|{o.Source.Name for o in d.Objects if P.ours(o) and o.Source}
 
 def available(d):

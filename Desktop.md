@@ -1,4 +1,15 @@
-# Zayed Studio · Desktop 0.27
+# Zayed Studio · Desktop 0.28
+
+## Assembly → Mate faces
+
+1. In the same part, create two separate solids. Use **Bodies → New body** before drawing the second piece. Both pieces must be visible and each must contain one solid. Select the reference part or a flat face on it.
+2. Choose **Assembly → Mate faces**. Stay in the existing document. **New assembly** opens the separate rectangular panel workflow.
+3. Choose the fixed part, moving part and one flat face on each. Face labels include the normal direction and area. The tool centres the two face centroids and points their normals in opposite directions. The preview moves the second part. U and V move along the reference face axes, Gap moves along its outward normal and Rotation turns around that normal.
+4. Apply, then double-click the mate in the feature tree to revise it. To stack another piece, choose the resulting mate as the fixed reference. Edit original dimensions in the source features. The mounted result replaces the moving part in the viewport and STEP output. Delete the mate to restore the source.
+
+This first planar placement tool checks solid overlap for the selected pair only. It does not check contact, structural stability or other parts. Face numbering can change after topology edits. Verify references after changing a profile. No concentric mates, joint motion or automatic joinery in this tool yet.
+
+ارسم جسمين في نفس الملف باستخدام **Bodies → New body** للجسم الثاني. اختار **Assembly → Mate faces** وحدد القطعة الثابتة والمتحركة ووش مستوٍ لكل واحدة. راجع المعاينة واضبط الإزاحة والمسافة والدوران ثم **Apply**. لتثبيت قطعة ثالثة اختار نتيجة التركيب كقطعة ثابتة. دبل كليك على عملية التركيب لتعديلها.
 
 ### Separate solids and viewport speed
 

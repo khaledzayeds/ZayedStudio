@@ -78,6 +78,7 @@ class Canvas(QVTKRenderWindowInteractor):
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
             support=o
+            if getattr(o,'MatePart',None):support=o.MatePart[0]
             profile=getattr(o,'VectorProfile',None)
             if profile and profile.VectorFace:support=profile.VectorFace[0]
             visited=set()
