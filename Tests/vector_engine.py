@@ -5,6 +5,18 @@ from pathlib import Path
 import vector_sketch as V, model as M, foundation as F
 from Core import vector_art
 import ezdxf
+import numpy as np
+import vector_display
+
+def display(o):
+    data=vector_display.cached(o)
+    assert data is not None and vector_display.cached(o) is data
+    points,cells=map(np.asarray,data)
+    a,b,c=points[cells].transpose(1,0,2)
+    area=np.linalg.norm(np.cross(b-a,c-a),axis=1).sum()/2
+    volume=(a*np.cross(b,c)).sum()/6
+    assert math.isclose(volume,o.Shape.Volume,rel_tol=1e-7),(volume,o.Shape.Volume)
+    assert math.isclose(area,o.Shape.Area,rel_tol=1e-7)
 
 root=Path(__file__).parent
 svg=root/'Outline.svg'
@@ -26,7 +38,13 @@ for file in (svg,dxf):
     s=V.save(d,data,'XZ')
     op=V.apply(s,False,3)
     volume(op,604*3)
+    display(op)
     assert len(op.Shape.Solids)==2
+    V.apply(s,False,3,edit=op,largest=True)
+    volume(op,600*3)
+    display(op)
+    V.apply(s,False,3,edit=op)
+    volume(op,604*3)
     V.save(d,dict(data,selected=[0],width=80),edit=s)
     volume(op,1600*3)
     d.undo();volume(op,604*3)
@@ -47,12 +65,19 @@ for file in (svg,dxf):
     op=V.apply(s,True,2,True)
     volume(op,(8000-604)*6)
     assert (op.Shape.BoundBox.Center-pad.Shape.BoundBox.Center).Length<1e-6
+    display(op)
+    V.apply(s,True,6,True,op,True)
+    volume(op,(8000-800)*6)
+    display(op)
+    V.apply(s,True,6,True,op)
+    volume(op,(8000-604)*6)
     try:V.save(d,dict(data,x=500),edit=s)
     except ValueError:pass
     else:raise AssertionError('Off-board edit should roll back')
     volume(op,(8000-604)*6)
     assert json.loads(s.VectorData)['x']==2
     V.apply(s,True,2,False,op)
+    assert vector_display.cached(op) is None
     volume(op,8000*6-604*2)
     F.remove(F.dependents(op))
     assert pad.Visibility and s.Visibility

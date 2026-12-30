@@ -210,7 +210,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.26')
+    logo.setToolTip('Zayed Studio  ·  0.27')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

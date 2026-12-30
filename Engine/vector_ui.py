@@ -343,13 +343,29 @@ def solid(w,s,cut,edit=None):
         through.toggled.connect(depth.setDisabled)
         through.setChecked(edit.Through if edit else True)
         lay.addWidget(through)
+    largest=W.QCheckBox(w.t('Keep largest solid only/احتفظ بأكبر جسم فقط'))
+    summary=W.QLabel()
+    summary.setWordWrap(True)
+    def count_parts():
+        try:spec=V.prism(s,cut,depth.value(),through.isChecked())
+        except ValueError:spec=None
+        count=len(V.parts(spec[0])) if spec else 0
+        largest.setVisible(count>1)
+        if count<=1:largest.setChecked(False)
+        summary.setVisible(count>1)
+        summary.setText(w.t('Separate solids/أجسام منفصلة')+'   × '+str(count)+'\n'+
+            w.t('Keeping only the largest removes loose pieces from the result. The sketch is preserved./اختيار أكبر جسم يستبعد باقي القطع من الناتج ويحتفظ بالاسكتش.'))
+    lay.addWidget(summary);lay.addWidget(largest)
+    largest.setChecked(bool(edit and getattr(edit,'KeepLargest',False)))
+    count_parts()
+    through.toggled.connect(count_parts)
     w.button(lay,'Apply/تطبيق',dlg.accept,'action')
     w.button(lay,'Cancel/إلغاء',dlg.reject)
     try:
         if dlg.exec():
             W.QApplication.setOverrideCursor(Q.WaitCursor)
             try:
-                result=V.apply(s,cut,depth.value(),through.isChecked(),edit)
+                result=V.apply(s,cut,depth.value(),through.isChecked(),edit,largest.isChecked())
                 w.changed(result);w.v.view('iso')
             finally:W.QApplication.restoreOverrideCursor()
     finally:dlg.deleteLater()

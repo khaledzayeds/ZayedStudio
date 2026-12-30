@@ -92,10 +92,17 @@ def run(w):
             assert V.sketch(s) and s.Shape.Area>0
             expected=240000-6*s.Shape.Area if cut else 3*s.Shape.Area
             def confirm(d):
+                largest=next(b for b in d.findChildren(W.QCheckBox) if b.text()=='Keep largest solid only')
+                if source:
+                    assert largest.isVisible() and not largest.isChecked()
+                    shot('PartsCut' if cut else 'PartsExtrude',d)
                 T.mouseClick(d.findChild(W.QPushButton,'action'),Q.LeftButton)
             action('Cut' if cut else 'Extrude',confirm)
             o=w.item()
             assert V.feature(o)
+            import vector_display
+            assert vector_display.cached(o) is not None
+            print('PASS fast mesh',len(o.Proxy.display[1]),flush=True)
             if cut:assert (o.Shape.BoundBox.Center-pad.Shape.BoundBox.Center).Length<1e-6
             assert math.isclose(o.Shape.Volume,expected,rel_tol=1e-7),(o.Shape.Volume,expected)
             shot(name)

@@ -1,4 +1,12 @@
-# Zayed Studio · Desktop 0.26
+# Zayed Studio · Desktop 0.27
+
+### Separate solids and viewport speed
+
+**Vector Extrude** on a free sketch and **Vector Cut → Through all** on a rectangular block now count separate solids before Apply. For multiple solids, enable **Keep largest solid only** to keep just the largest connected piece by volume. This is off by default. Double-click the operation and clear the checkbox to restore everything from the sketch. The option does not add bridges. In a cut, the largest remaining piece is usually the surrounding board. Check the result before exporting.
+
+The viewport builds a mesh directly from the planar boundaries of these straight prisms and reuses it while the CAD shape is unchanged. Other operations, including blind cuts, use the CAD mesh. Cache data is not stored in the project. Opening existing models can still take time.
+
+في البثق المستقل والقطع النافذ في لوح مستطيل، لو الناتج أكتر من جسم هتلاقي عدد الأجسام قبل التطبيق. فعّل **Keep largest solid only** لو عايز تحتفظ بأكبر قطعة فقط. في القطع غالبًا دي هتبقى اللوح الخارجي. الاختيار بيستبعد الأجزاء المنفصلة من الناتج من غير ما يضيف وصلات. دبل كليك على العملية وشيل العلامة لاسترجاع باقي الأجزاء من الاسكتش.
 
 ## Vector Sketch
 

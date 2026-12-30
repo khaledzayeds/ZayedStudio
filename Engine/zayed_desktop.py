@@ -464,7 +464,13 @@ class Studio(W.QMainWindow,ExportActions):
             p=self.d.BoxParameters
             for k in ('Width','Thickness','Kerf'):field(k,k,getattr(p,k).Value)
             self.button(f,'Apply/تطبيق',self.changeBox,'action')
-        if hasattr(o,'Shape') and not o.Shape.isNull():
+        import vector_display
+        cached=vector_display.current(o) if VS.feature(o) else None
+        if cached:
+            p,_,h=cached.prism
+            f.addWidget(title('%.2f mm²'%(2*p.area+abs(h)*p.length)))
+            f.addWidget(title('%.2f mm³'%(p.area*abs(h))))
+        elif hasattr(o,'Shape') and not o.Shape.isNull():
             f.addWidget(title('%.2f mm²'%o.Shape.Area))
             if o.Shape.Solids:f.addWidget(title('%.2f mm³'%o.Shape.Volume))
         f.addStretch()

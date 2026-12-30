@@ -1,5 +1,6 @@
 """Linked vector profiles. Keep imported paths separate from the sketch solver."""
 import json, math
+from functools import lru_cache
 import FreeCAD as App, Part
 import model as M
 import artwork
@@ -79,21 +80,41 @@ def rectangular_stock(target,f):
     from shapely.geometry import box
     return box(b.XMin,b.YMin,b.XMax,b.YMax),b.ZLength
 
-def build(s,cut,depth,through):
+@lru_cache(maxsize=4)
+def outline(encoded):
+    return region(json.loads(encoded))
+
+def prism(s,cut,depth,through):
+    """Signed height measured from the sketch plane. None needs a CAD boolean."""
+    if not s.VectorFace:
+        if cut:raise ValueError('Import onto a face to cut • استورد على وش اللوح للقطع')
+        return outline(s.VectorData),depth
+    if cut and through:
+        stock=rectangular_stock(s.VectorFace[0],frame(s))
+        if stock:
+            rect,t=stock
+            profile=outline(s.VectorData)
+            if not rect.contains_properly(profile):
+                raise ValueError('Move inside the board • حرّك التصميم داخل اللوح')
+            return rect.difference(profile),-t
+
+def parts(p):
+    return getattr(p,'geoms',[p])
+
+def build(s,cut,depth,through,largest=False,proxy=None):
     if depth<=0:raise ValueError('Positive depth required • العمق لازم يبقى موجب')
     f=frame(s)
     normal=f.Rotation.multVec(V(0,0,1))
     target=s.VectorFace[0] if s.VectorFace else None
-    if cut and not target:raise ValueError('Import onto a face to cut • استورد على وش اللوح للقطع')
-    stock=rectangular_stock(target,f) if cut and through else None
-    if stock:
-        rect,t=stock
-        profile=region(json.loads(s.VectorData))
-        if not rect.contains_properly(profile):
-            raise ValueError('Move inside the board • حرّك التصميم داخل اللوح')
-        result=faces(rect.difference(profile),f).extrude(-normal*t)
-        expected=(rect.area-profile.area)*t
+    spec=prism(s,cut,depth,through)
+    if spec:
+        p,h=spec
+        if largest:p=max(parts(p),key=lambda poly:poly.area)
+        base=faces(p,f) if cut or largest else s.Shape
+        result=base.extrude(normal*h)
+        expected=p.area*abs(h)
     else:
+        if largest:raise ValueError('Keep largest requires a free extrusion or a rectangular through cut')
         if through and cut:depth=target.Shape.BoundBox.DiagonalLength+1
         tool=s.Shape.extrude(normal*(-depth if cut else depth))
         expected=s.Shape.Area*depth
@@ -104,21 +125,25 @@ def build(s,cut,depth,through):
                 raise ValueError('Check contact with stock • راجع تقاطع التصميم واللوح')
             expected=result.Volume
         else:result=tool
-    if not result.Solids or not math.isclose(result.Volume,expected,rel_tol=1e-7,abs_tol=1e-7):
+    count=len(result.Solids)
+    if not count or (spec and count!=len(parts(p))) or not math.isclose(result.Volume,expected,rel_tol=1e-7,abs_tol=1e-7):
         raise ValueError('Invalid vector result • راجع المحيطات')
+    if proxy is not None:proxy.prism=(p,f,h) if spec else None
     return result
 
 class Profile:
     def dumps(self):return None
     def loads(self,state):pass
     def execute(self,o):
-        o.Shape=faces(region(json.loads(o.VectorData)),frame(o))
+        o.Shape=faces(outline(o.VectorData),frame(o))
 
 class Solid:
     def dumps(self):return None
     def loads(self,state):pass
     def execute(self,o):
-        o.Shape=build(o.VectorProfile,o.VectorCut,o.Depth.Value,o.Through)
+        self.display=None
+        o.Shape=build(o.VectorProfile,o.VectorCut,o.Depth.Value,o.Through,getattr(o,'KeepLargest',False),self)
+        self.source=o.Shape
 
 def save(doc,data,plane='XY',support=None,edit=None):
     with M.transaction(doc,'Vector Sketch'):
@@ -137,7 +162,7 @@ def save(doc,data,plane='XY',support=None,edit=None):
         o.VectorData=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))
     return o
 
-def apply(s,cut,depth,through=False,edit=None):
+def apply(s,cut,depth,through=False,edit=None,largest=False):
     d=s.Document
     with M.transaction(d,'Vector Cut' if cut else 'Vector Extrude'):
         o=edit
@@ -149,6 +174,9 @@ def apply(s,cut,depth,through=False,edit=None):
             o.VectorProfile=s
             o.VectorCut=cut
             o.Proxy=Solid()
+        if 'KeepLargest' not in o.PropertiesList:
+            o.addProperty('App::PropertyBool','KeepLargest','Vector')
+        o.KeepLargest=largest
         o.Depth=depth
         o.Through=cut and through
         s.Visibility=False
