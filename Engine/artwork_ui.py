@@ -5,14 +5,14 @@ import artwork as Art
 from Core import vector_art
 from studio_view import strokes
 
-def read_file(w,filename):
+def read_file(w,filename,curves=False):
     # The worker only reads vectors. All Qt and CAD mutations stay on the GUI thread.
     from concurrent.futures import ThreadPoolExecutor
     busy=W.QProgressDialog(w.t('Reading paths…/جاري قراءة المسارات…'),w.t('Cancel/إلغاء'),0,0,w)
     busy.setWindowTitle('SVG · DXF')
     busy.setMinimumDuration(0)
     pool=ThreadPoolExecutor(max_workers=1)
-    future=pool.submit(vector_art.read,filename)
+    future=pool.submit(vector_art.read,filename,curves)
     timer=C.QTimer(busy)
     timer.timeout.connect(lambda:busy.accept() if future.done() else None)
     timer.start(60)

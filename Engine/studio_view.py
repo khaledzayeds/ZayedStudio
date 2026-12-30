@@ -77,6 +77,8 @@ class Canvas(QVTKRenderWindowInteractor):
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
             support=o
+            profile=getattr(o,'VectorProfile',None)
+            if profile and profile.VectorFace:support=profile.VectorFace[0]
             visited=set()
             while getattr(support,'ArtFace',None) and support.Name not in visited:
                 visited.add(support.Name)
@@ -92,6 +94,10 @@ class Canvas(QVTKRenderWindowInteractor):
                 points=[tuple(p) for p in v]
                 self.scene.append(dict(name=o.Label,points=points,triangles=t,rgb=tint))
                 a=actor(points,t,tint);self.r.AddActor(a);self.items[a]=o.Name
+                if hasattr(o,'VectorData'):
+                    a.GetProperty().SetColor(.18,.94,.8)
+                    a.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
+                    a.GetMapper().SetRelativeCoincidentTopologyPolygonOffsetParameters(-2,-2)
                 if board or panel:
                     offset=getattr(o,'PanelIndex',0)
                     if panel and o.Name.startswith('Board'):offset=int(o.Name[5:] or 0)
@@ -103,7 +109,7 @@ class Canvas(QVTKRenderWindowInteractor):
             if o.Name.startswith('WoodBend') and hasattr(o,'Source'):
                 self.guides(o)
             paths=[]
-            for e in s.Edges:
+            for e in (() if profile else s.Edges):
                 try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])
                 except Exception:pass
             if paths:

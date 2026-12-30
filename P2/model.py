@@ -34,6 +34,8 @@ def transaction(d,label,source=None):
                 body=owner(source)
                 if body:targets.extend([body,*body.InListRecursive])
         for obj in set(targets):
+            if (hasattr(obj,'VectorData') or hasattr(obj,'VectorProfile')) and ('Invalid' in obj.State or obj.Shape.isNull()):
+                raise ValueError(obj.Label+' • '+obj.getStatusString())
             if hasattr(obj,'ArtFace') and ('Invalid' in obj.State or obj.Shape.isNull()):
                 raise ValueError('Check artwork placement • راجع مكان الزخرفة')
             if hasattr(obj,'PatternKind') and ('Invalid' in obj.State or obj.Shape.isNull()):

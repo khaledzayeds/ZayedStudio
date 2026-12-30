@@ -4,7 +4,7 @@ from pathlib import Path
 DEPS=Path(__file__).resolve().parents[1]/'P1'/'vector_deps'
 if str(DEPS) not in sys.path:sys.path.append(str(DEPS))
 
-def svg(path):
+def svg(path,keep_curves=False):
     import svgelements as se
     from defusedxml import ElementTree as ET
     raw=path.read_bytes()
@@ -30,13 +30,41 @@ def svg(path):
         label=(str(e.id or '')+' '+color).strip()[:80]
         for section in p.as_subpaths():
             points=[]
+            segments=[]
             for seg in section:
-                def at(t):
-                    q=seg.point(t)
-                    return (float(q.x*unit),float(-q.y*unit))
-                if isinstance(seg,se.Move):
-                    points.append(at(1));continue
-                if not points:points.append(at(0))
+                def xy(q):return float(q.x*unit),float(-q.y*unit)
+                if isinstance(seg,(se.Move,se.Line,se.Close,se.QuadraticBezier,se.CubicBezier)):
+                    end=xy(seg.end)
+                    if isinstance(seg,se.Move):
+                        points.append(end)
+                        continue
+                    if not points:points.append(xy(seg.start))
+                    start=points[-1]
+                    if isinstance(seg,se.CubicBezier):
+                        b,c=xy(seg.control1),xy(seg.control2)
+                    elif isinstance(seg,se.QuadraticBezier):
+                        q=xy(seg.control)
+                        b,c=[tuple((a+2*t)/3 for a,t in zip(p,q)) for p in (start,end)]
+                    else:
+                        if end!=start:
+                            points.append(end)
+                            if keep_curves:segments.append([end])
+                        continue
+                    if keep_curves:segments.append([b,c,end])
+                    # Use polynomial evaluation. svgelements.point() allocates
+                    # numerical arrays for each sample, including scalar calls.
+                    ax,ay=start
+                    bx,by=b
+                    cx,cy=c
+                    dx,dy=end
+                    def at(t):
+                        u=1-t
+                        return (u*u*u*ax+3*t*u*u*bx+3*u*t*t*cx+t*t*t*dx,
+                                u*u*u*ay+3*t*u*u*by+3*u*t*t*cy+t*t*t*dy)
+                else:
+                    def at(t):return xy(seg.point(t))
+                    if not points:points.append(at(0))
+                    end=at(1)
                 def flatten(a,b,start,end,depth):
                     mid=at((a+b)/2)
                     def error(t):
@@ -46,8 +74,11 @@ def svg(path):
                         flatten(a,(a+b)/2,start,mid,depth+1)
                         flatten((a+b)/2,b,mid,end,depth+1)
                     else:points.append(end)
-                flatten(0,1,points[-1],at(1),0)
-            yield label,points
+                count=len(points)
+                flatten(0,1,points[-1],end,0)
+                if keep_curves and not isinstance(seg,(se.CubicBezier,se.QuadraticBezier)):
+                    segments.extend([q] for q in points[count:])
+            yield (label,points,segments) if keep_curves else (label,points)
 
 def dxf(path):
     import ezdxf
@@ -76,14 +107,14 @@ def dxf(path):
         merged=line_merge(MultiLineString(lines))
         for part in getattr(merged,'geoms',[merged]):yield label,list(part.coords)
 
-def read(filename):
+def read(filename,keep_curves=False):
     from shapely.geometry import LineString
     path=Path(filename)
     if path.stat().st_size>8_000_000:raise ValueError('Maximum artwork size 8 MB')
     rows=[]
     total=0
     try:
-        for label,pts in (svg(path) if path.suffix.lower()=='.svg' else dxf(path)):
+        for label,pts,*extra in (svg(path,keep_curves) if path.suffix.lower()=='.svg' else dxf(path)):
             if len(pts)<2:continue
             if any(not math.isfinite(x) or abs(x)>1e7 for pt in pts for x in pt):raise ValueError('Check drawing bounds')
             if math.dist(pts[0],pts[-1])<1e-5:pts[-1]=pts[0]
@@ -95,11 +126,15 @@ def read(filename):
             name=label.lower()
             op='Cut' if closed and ('cut' in name or 'قص' in name) else 'Engrave'
             rows.append(dict(label=label,op=op,points=pts))
+            if extra:rows[-1]['segments']=extra[0]
     except ImportError as exc:raise ValueError('Run Setup-Artwork.cmd • شغّل مثبت أدوات الزخارف') from exc
     if not rows:raise ValueError('No paths • مفيش مسارات قابلة للاستيراد')
     pts=[p for row in rows for p in row['points']]
     axes=list(zip(*pts))
     width,height=[max(max(u)-min(u),.001) for u in axes]
     cx,cy=[(min(u)+max(u))/2 for u in axes]
-    for row in rows:row['points']=[((x-cx)/width,(y-cy)/height) for x,y in row['points']]
+    def normalize(pts):return [((x-cx)/width,(y-cy)/height) for x,y in pts]
+    for row in rows:
+        row['points']=normalize(row['points'])
+        if 'segments' in row:row['segments']=[normalize(seg) for seg in row['segments']]
     return dict(filename=path.name,paths=rows,width=width,height=height,x=0.,y=0.,angle=0.,depth=.3,stroke=.5)

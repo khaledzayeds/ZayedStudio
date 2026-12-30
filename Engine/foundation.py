@@ -73,6 +73,8 @@ def dependents(root):
 def remove(items):
     d=items[-1].Document
     art_sources={o.ArtFace[0].Name for o in items if hasattr(o,'ArtFace')}
+    art_sources.update(o.VectorProfile.VectorFace[0].Name for o in items
+                       if getattr(o,'VectorProfile',None) and o.VectorProfile.VectorFace)
     bodies={b.Name for o in items if (b:=M.owner(o))}
     restore={x.Name for o in items for x in o.OutList if hasattr(x,'Shape')}
     with M.transaction(d,'Delete'):
@@ -80,6 +82,9 @@ def remove(items):
         for name in restore:
             obj=d.getObject(name)
             if obj and (name in art_sources or not M.owner(obj)):obj.Visibility=True
+        for name in art_sources:
+            obj=d.getObject(name)
+            if obj:obj.Visibility=True
         for name in bodies:
             b=d.getObject(name)
             features=M.features(b)

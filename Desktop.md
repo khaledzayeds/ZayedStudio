@@ -1,4 +1,16 @@
-# Zayed Studio · Desktop 0.25
+# Zayed Studio · Desktop 0.26
+
+## Vector Sketch
+
+1. In a new part, choose **Sketch → Import Vector** for a standalone profile. Pick Top, Front or Right first if needed. Auto uses Top. To cut a board, select its flat face **before** importing. The command is also available in Model.
+2. Choose a 2D SVG or DXF. Convert text and effects to curves first. X and Y are millimetres relative to the centre of the face bounds or the plane origin. **Fit inside board** centres the design inside the face bounding box. Check the preview for holes and irregular boundaries.
+3. Drag to move, drag a corner to resize, drag with the right button to rotate, scroll to zoom and drag with the wheel to pan. Click inside a contour to include or exclude it. **All** uses alternating fill, **Outline** keeps only outer boundaries, **Details** removes the outer boundaries. The teal area becomes material for Extrude or waste for Cut. The editor reports excluded open or invalid contours. Use **Artwork** for open engraving paths and laser layer assignments.
+4. For control points, enable **Edit points**, click inside a contour, zoom and drag an anchor or handle. **Undo point** reverses the latest point change. Width and height scale the original import frame. Edits can move points beyond that frame.
+5. **Finish Sketch** creates a linked vector profile. Select it and click **Extrude** or, for a face, **Cut**. Set the depth or use **Through all** for cuts. Double-click the sketch or operation in the tree to edit it. Different islands may create detached solids. Check the solid count before cutting stock.
+
+The project embeds the paths and the selection. Vector Sketch is separate from the dimension constraint solver. The editor preserves SVG cubic Béziers and converts quadratics to equivalent cubics. DXF and other curves use sampled linework. The CAD solid uses polygonal boundaries. The initial sampling tolerance is about 0.035 mm at import size and scales with resizing. Very fine details need inspection. Through cuts on rectangular stock use a planar difference and require the selected regions to fit inside the stock.
+
+في بارت فاضي اختار **Sketch → Import Vector**، أو اختار وش مستوٍ الأول لو هتقطع لوح. حرّك الرسمة بالسحب، كبّرها من الأركان ودوّرها بالزر اليمين. اضغط جوّه أي محيط لإضافته أو استبعاده. **Outline** للمحيط الخارجي و**All** لكل التفاصيل. فعّل **Edit points** واضغط داخل محيط لتعديل نقطه. بعد **Finish Sketch** اختار **Extrude** للبثق أو **Cut** للقطع. راجع عدد الأجسام المنفصلة قبل التصنيع. للنقش واختيار طبقات الليزر استخدم **Artwork**.
 
 ## Board finishes and tool windows
 

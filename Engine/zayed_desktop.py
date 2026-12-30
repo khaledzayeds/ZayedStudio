@@ -24,6 +24,7 @@ from depth_dialog import Depth
 import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet as S,workshop_ui as P
 from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
+import vector_sketch as VS, vector_ui as VUI
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
@@ -43,7 +44,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    if ART.ours(o):return True
+    if ART.ours(o) or VS.sketch(o) or VS.feature(o):return True
     return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
@@ -163,12 +164,14 @@ class Studio(W.QMainWindow,ExportActions):
         clear(self.actions);self.buttons={}
         def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=UI.tool(self,label,fn)
         if i==0:
+            add('Import Vector/استيراد متجهي',lambda:VUI.editor(self))
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
             add('Wood Base/لوح خشب',self.board)
             for kind,label in EU.LABELS.items():add(label,lambda k=kind:EU.open_editor(self,k))
             add('Move section/نقل مقطع',self.moveSketch)
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
         if i==1:
+            if not self.editing():add('Import Vector/استيراد متجهي',lambda:VUI.editor(self))
             self.planes=W.QComboBox()
             self.planes.addItems([self.t(label) for label in ['Auto/تلقائي','Top/علوي','Front/أمامي','Right/جانبي']])
             self.planes.setCurrentIndex(['','XY','XZ','YZ'].index(self.plane))
@@ -323,7 +326,7 @@ class Studio(W.QMainWindow,ExportActions):
         if self.editing() and not name:return
         self.pick(name)
         o=self.item()
-        if not o or not (o.TypeId in M.SOLIDS or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
+        if not o or not (o.TypeId in M.SOLIDS or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
         try:sub=O.nearest(o,point)
         except ValueError as e:
             self.statusBar().showMessage(str(e),5000);return
@@ -365,6 +368,7 @@ class Studio(W.QMainWindow,ExportActions):
         f.addWidget(W.QLabel(o.Label))
         if self.face:
             f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
+            self.button(f,'Import Vector/استيراد متجهي',lambda:VUI.editor(self),'action')
             self.button(f,'Import artwork/استيراد زخرفة',lambda:ARTUI.editor(self),'action')
             if wood.base(o):self.button(f,'Wood Bend/ثنية خشب',lambda:BU.start(self),'action')
             self.button(f,'Hole profile/ارسم دائرة للقطع',lambda:self.onFace(True,'Circle'),'action')
@@ -436,6 +440,8 @@ class Studio(W.QMainWindow,ExportActions):
             if o.TypeId==M.SK:
                 self.button(f,'Extrude/بثق',lambda:self.solid(False),'action')
                 self.button(f,'Cut/قطع',lambda:self.solid(True))
+        elif VS.sketch(o) or VS.feature(o):
+            VUI.properties(self,o)
         elif ART.ours(o):
             import json
             data=json.loads(o.Design)
@@ -573,6 +579,8 @@ class Studio(W.QMainWindow,ExportActions):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):
         s=self.item()
+        if VS.sketch(s):return VUI.editor(self,s)
+        if VS.feature(s):return VUI.solid(self,s.VectorProfile,s.VectorCut,s)
         if not s or s.TypeId!=M.SK:return
         self.editName=s.Name
         self.align(s)
@@ -672,7 +680,7 @@ class Studio(W.QMainWindow,ExportActions):
         if not n:return
         o=self.d.getObject(n.data(0,Q.UserRole))
         def supported(f):
-            if ART.ours(f):return True
+            if ART.ours(f) or VS.sketch(f) or VS.feature(f):return True
             return f.TypeId in (M.SK,)+M.SOLIDS+M.BOOL or BP.ours(f) or O.linked(f) or F.ours(f)
         items=FD.dependents(o)
         if not all(supported(f) for f in items):
@@ -747,6 +755,7 @@ class Studio(W.QMainWindow,ExportActions):
     def solid(self,cut,length=None):
         if WB.feature(self.d):raise ValueError(self.t('Create cuts before adding the bend/اعمل الفتحات قبل إضافة الثنية'))
         s=self.item()
+        if VS.sketch(s):return VUI.solid(self,s,cut)
         if not s or s.TypeId!=M.SK:
             if self.face:return self.onFace(cut,'Circle' if cut else 'Rectangle')
             self.ribbon(1)

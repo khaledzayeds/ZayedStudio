@@ -92,6 +92,8 @@ def tool_layout(dialog,key,kind=W.QVBoxLayout,existing=False):
     outer.addLayout(inner,1)
     return inner
 PATHS={
+'Import':'M4 2H14L20 8V13 M14 2V8H20 M4 2V22H13 M13 17H23 M19 13L23 17L19 21',
+'Vector':'M3 19Q13 19 20 4 M1 17H5V21H1Z M18 2H22V6H18Z M3 17L6 5H18 M4 3H8V7H4Z',
 'New':'M5 2H14L20 8V22H5Z M14 2V8H20',
 'Open':'M2 19V5H10L13 8H21V10 M2 20L6 10H23L19 20Z',
 'Save':'M3 3H17L21 7V21H3Z M7 3V10H16V3 M7 21V14H17V21',
@@ -157,7 +159,7 @@ def icon(key,color='#c5d8e3'):
 
 GROUPS=[
  [('Features/عمليات','Extrude|Cut|Wood Base'),('Modify/تعديل','Fillet|Chamfer|Shell|Draft'),('Shape/تشكيل','Loft|Sweep|Revolve'),('Tools/أدوات','Move section|Smart Dimension')],
- [('Sketch/رسم','Line|Arc|Spline|Bezier|Rectangle|Circle'),('Modify/تعديل','Modify|Trim|Mirror|Offset'),('Pattern/تكرار','Linear Pattern|Circular Pattern'),('Constrain/قيود','Smart Dimension|Relations|Snap|Gap|Angle|Parallel|Tangent'),('Artwork/زخارف','Artwork'),('Session/جلسة','Back|Cancel|Finish|Extrude')],
+ [('Sketch/رسم','Line|Arc|Spline|Bezier|Rectangle|Circle'),('Modify/تعديل','Modify|Trim|Mirror|Offset'),('Pattern/تكرار','Linear Pattern|Circular Pattern'),('Constrain/قيود','Smart Dimension|Relations|Snap|Gap|Angle|Parallel|Tangent'),('Import/استيراد','Import Vector|Artwork'),('Session/جلسة','Back|Cancel|Finish|Extrude')],
  [('3D curves/منحنيات مجسمة','')],
  [('Surfaces/أسطح','')],
  [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF')],
@@ -208,7 +210,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.25')
+    logo.setToolTip('Zayed Studio  ·  0.26')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')
