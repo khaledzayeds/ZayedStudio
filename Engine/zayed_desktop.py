@@ -29,6 +29,7 @@ import vector_sketch as VS, vector_ui as VUI
 import face_mate as FM, mate_ui, drive_ui
 import context_parts as CP
 import reference_planes as RP, reference_ui as RU
+import sketch_picture as PIC
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
@@ -174,6 +175,7 @@ class Studio(W.QMainWindow,ExportActions):
         if i in (0,6) or (i==1 and not self.editing()):
             add(RU.TITLE,lambda:RU.open_panel(self))
         if i==1:add(RU.CONVERT,lambda:RU.open_panel(self,convert=True))
+        if i==1:add(PIC.TITLE,lambda:PIC.editor(self))
         if i==0:
             add('Import Vector/استيراد متجهي',lambda:VUI.editor(self))
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
@@ -381,6 +383,7 @@ class Studio(W.QMainWindow,ExportActions):
         body=(s if s.TypeId==M.BODY else M.owner(s)) if s else None
         if body:self.bodyName=body.Name
         self.v.notes.set(s if s and s.TypeId==M.SK else None)
+        PIC.display(self.v,self.editing())
         self.v.draw()
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
         else:self.tree.clearSelection()
@@ -579,7 +582,9 @@ class Studio(W.QMainWindow,ExportActions):
             self.button(f,self.t('Edit profile/تعديل المحيط'),lambda:self.pick(o.Profile[0].Name))
     def align(self,o):
         self.v.begin('Align',0,o.Placement)
-        self.v.cancel();self.v.notes.set(o);self.v.draw()
+        self.v.cancel();self.v.notes.set(o)
+        PIC.display(self.v,o,True)
+        self.v.draw()
     def resizeDim(self,o,i,ang):
         M.resize(o,i,self.inputs[i].value(),ang);self.changed(o)
     def editDepth(self,o):
@@ -658,6 +663,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.statusBar().showMessage(self.t('Add profiles or select geometry or a badge and press Delete/أضف محيط أو اختار عنصر أو رمز قيد واضغط Delete'))
     def finishSketch(self):
         if self.pencil.active:return self.pencil.finish()
+        PIC.display(self.v)
         self.v.cancel()
         self.editName=''
         self.ribbon(0)
@@ -786,8 +792,16 @@ class Studio(W.QMainWindow,ExportActions):
         seq=M.features(self.sketchBody) if self.sketchBody else []
         if self.editing():
             s=self.item()
+            cam=self.v.cam
+            keep=getattr(self.v,'picture',None) and s.Placement.Rotation.multVec(A.Vector(0,0,1)).dot(A.Vector(*cam.GetViewPlaneNormal()))>.999999
+            if keep:focus,eye,scale=cam.GetFocalPoint(),cam.GetPosition(),cam.GetParallelScale()
             self.v.begin(mode,0,s.Placement)
             self.v.notes.set(s)
+            PIC.display(self.v,s,True)
+            if keep:
+                cam.SetFocalPoint(*focus)
+                cam.SetPosition(*eye)
+                cam.SetParallelScale(scale)
             self.v.draw()
             return
         if self.face:self.support=(self.d.getObject(self.face[0]),self.face[1])
@@ -804,25 +818,26 @@ class Studio(W.QMainWindow,ExportActions):
                 self.v.bodyHidden=list(self.v.items)
                 for a in self.v.bodyHidden:a.VisibilityOff()
                 self.v.draw()
+    def createSketch(self):
+        obj,sub=self.support or (None,None)
+        external=obj and obj.TypeId not in M.SOLIDS
+        if external:s=self.d.addObject(M.SK,'Sketch')
+        else:
+            body=self.sketchBody or self.d.addObject(M.BODY,'Body')
+            s=body.newObject(M.SK,'Sketch')
+        if obj:
+            s.AttachmentSupport=[(obj,[sub])]
+            s.MapMode='FlatFace';self.d.recompute()
+            s.AttachmentOffset=s.Placement.inverse().multiply(self.v.frame)
+        else:s.Placement=M.plane_frame(self.plane)
+        return s
     def profile(self,mode,a,b):
         if mode=='BendLine':return BU.drawn(self,a,b)
         x,y=a;u,v=b
         if mode=='Rectangle' and min(abs(x-u),abs(y-v))<.01:return
         pending=self.pending
-        obj,sub=self.support or (None,None)
-        external=obj and obj.TypeId not in M.SOLIDS
-        s=self.editing()
         with M.transaction(self.d,'Sketch profile'):
-            if not s:
-                if external:s=self.d.addObject(M.SK,'Sketch')
-                else:
-                    body=self.sketchBody or self.d.addObject(M.BODY,'Body')
-                    s=body.newObject(M.SK,'Sketch')
-                if obj:
-                    s.AttachmentSupport=[(obj,[sub])]
-                    s.MapMode='FlatFace';self.d.recompute()
-                    s.AttachmentOffset=s.Placement.inverse().multiply(self.v.frame)
-                else:s.Placement=M.plane_frame(self.plane)
+            s=self.editing() or self.createSketch()
             FD.append(s,mode,a,b)
             X.check(s)
         self.drawComplete(s)
