@@ -3,7 +3,7 @@ import json
 from PySide6 import QtWidgets as W, QtCore as C, QtGui as G
 import vector_panels as P
 from feature_panel import PickPanel
-from studio_view import actor
+from studio_view import actor,strokes
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
 import vector_display
 
@@ -34,6 +34,14 @@ class Panels(PickPanel):
         self.first=True
         self.rows=[]
         self.meshes=[]
+        self.lines=[]
+        self.summary=W.QLabel()
+        self.summary.setWordWrap(True)
+        count=sum(len(p.get('scores',[])) for p in parts)
+        if count:
+            self.summary.setText(f"{len(parts)} "+t('panels/لوح')+f" · {sum(len(p['paths'])-1 for p in parts)} "+t('holes/فتحة')+
+                f" · {count} ENGRAVE\n"+t('Blue lines are scores. Check open paths before Apply./الأزرق تحزيز. راجع الخطوط المفتوحة قبل التطبيق.'))
+            lay.addWidget(self.summary)
         self.existing=[o for o in edit.InList if P.V.feature(o)] if edit else []
         self.thickness=w.spin(self.existing[0].Depth.Value if self.existing else 3,.01)
         self.wood=W.QCheckBox(t('Birch/خشب بتولا'))
@@ -94,11 +102,16 @@ class Panels(PickPanel):
         selected=self.parts.currentIndex()
         if not self.meshes:
             meshes=[]
+            lines=[]
             for data,_,_,_ in self.rows:
-                poly=P.V.region(dict(data,x=0,y=0,angle=0))
+                local=dict(data,x=0,y=0,angle=0)
+                poly=P.V.region(local)
                 pts,cells=vector_display.mesh(poly,P.A.Placement(),1)
                 meshes.append(actor(pts,cells,(1,.7,.3)))
+                lines.append(strokes([[(x,y,1.003) for x,y in path] for path in P.scores(local)],(.05,.23,.92))
+                             if data.get('scores') else None)
             self.meshes=meshes
+            self.lines=lines
         for i,(_,_,plane,point,angle) in enumerate(self.values()):
             item=self.meshes[i]
             rot=P.M.plane_frame(plane).Rotation.multiply(P.A.Rotation(P.A.Vector(0,0,1),angle))
@@ -110,12 +123,21 @@ class Panels(PickPanel):
             self.input.items[item]='@panel'+str(i)
             self.input.r.AddActor(item)
             self.overlays.append(item)
+            line=self.lines[i]
+            if line:
+                line.SetUserMatrix(mat)
+                line.SetScale(1,1,self.thickness.value())
+                line.PickableOff()
+                line.GetProperty().SetLineWidth(2)
+                self.input.r.AddActor(line)
+                self.overlays.append(line)
         if self.first:
             self.frameView('fit')
             self.first=False
         data,_,_,fields=self.rows[selected]
         self.handles(P.A.Vector(*(f.value() for f in fields[:3])),fields[:3])
         self.info.setText('%d / %d    ·    %.2f × %.2f mm'%(selected+1,len(self.rows),data['width'],data['height']))
+        if data.get('scores'):self.info.setText(self.info.text()+f" · {len(data['scores'])} ENGRAVE")
 
     def commit(self):
         W.QApplication.setOverrideCursor(C.Qt.WaitCursor)

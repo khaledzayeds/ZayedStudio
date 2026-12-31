@@ -45,6 +45,12 @@ def region(data):
     p=affinity.affine_transform(active[0],[w*c,-h*s,w*s,h*c,data['x'],data['y']])
     if p.is_empty or not p.is_valid or p.geom_type not in ('Polygon','MultiPolygon'):
         raise ValueError('Check overlapping contours • راجع تداخل المسارات')
+    if data.get('scores'):
+        from shapely.geometry import LineString
+        stock=p.buffer(.05)
+        if p.geom_type!='Polygon' or any(not stock.covers(LineString(pts))
+                for _,pts in artwork.paths(dict(data,paths=data['scores']))):
+            raise ValueError('Score outside panel • التحزيز خارج اللوح')
     return p
 
 def frame(o):

@@ -12,6 +12,10 @@ def svg(path,keep_curves=False):
     import xml.etree.ElementTree as xml
     for node in root.iter():
         tag=node.tag.split('}')[-1]
+        if tag=='g' and node.get('id','').lower() in ('engrave','score','cut'):
+            for child in node.iter():
+                if child is not node and child.tag.split('}')[-1] in ('path','polyline','polygon','line','circle','ellipse','rect'):
+                    child.set('data-studio-layer',node.get('id'))
         if tag in ('text','image','script','foreignObject','use','clipPath','mask','pattern','filter'):
             raise ValueError('Convert text and effects to curves first • حوّل النصوص والتأثيرات لمنحنيات في كوريل')
         # Convert physical lengths exactly before the SVG library rounds mm to inches.
@@ -27,7 +31,8 @@ def svg(path,keep_curves=False):
         p=se.Path(e)
         p.reify()
         color=str(e.stroke) if str(e.stroke)!='None' else str(e.fill)
-        label=(str(e.id or '')+' '+color).strip()[:80]
+        layer=e.values.get('data-studio-layer','')
+        label=(str(layer or e.id or '')+' '+color).strip()[:80]
         for section in p.as_subpaths():
             points=[]
             segments=[]
@@ -80,7 +85,7 @@ def svg(path,keep_curves=False):
                     segments.extend([q] for q in points[count:])
             yield (label,points,segments) if keep_curves else (label,points)
 
-def dxf(path):
+def dxf(path,preserve_scores=False):
     import ezdxf
     from ezdxf import units,disassemble
     from ezdxf.path import make_path
@@ -101,20 +106,27 @@ def dxf(path):
             if abs(v.z*factor)>1e-5:raise ValueError('2D DXF only • اختار ملف ثنائي الأبعاد')
             pts.append((round(v.x*factor,6),round(v.y*factor,6)))
         if len(pts)<2:continue
-        if pts[0]==pts[-1]:yield label,pts
+        if pts[0]==pts[-1] or (preserve_scores and score_label(label)):yield label,pts
         else:groups.setdefault(label,[]).append(pts)
     for label,lines in groups.items():
         merged=line_merge(MultiLineString(lines))
-        for part in getattr(merged,'geoms',[merged]):yield label,list(part.coords)
+        chains=list(getattr(merged,'geoms',[merged]))
+        if preserve_scores and not any(part.is_closed for part in chains):
+            for pts in lines:yield label,pts
+        else:
+            for part in chains:yield label,list(part.coords)
 
-def read(filename,keep_curves=False):
+def score_label(label):
+    return bool(re.search(r'(?<![a-z])(engrave|score|نقش|تحزيز)',label.lower()))
+
+def read(filename,keep_curves=False,preserve_scores=False):
     from shapely.geometry import LineString
     path=Path(filename)
     if path.stat().st_size>8_000_000:raise ValueError('Maximum artwork size 8 MB')
     rows=[]
     total=0
     try:
-        for label,pts,*extra in (svg(path,keep_curves) if path.suffix.lower()=='.svg' else dxf(path)):
+        for label,pts,*extra in (svg(path,keep_curves) if path.suffix.lower()=='.svg' else dxf(path,preserve_scores)):
             if len(pts)<2:continue
             if any(not math.isfinite(x) or abs(x)>1e7 for pt in pts for x in pt):raise ValueError('Check drawing bounds')
             if math.dist(pts[0],pts[-1])<1e-5:pts[-1]=pts[0]

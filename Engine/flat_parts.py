@@ -77,14 +77,40 @@ def decorated(obj,t,kerf):
     shape=artwork.build(target,names[0],dict(data,paths=cuts)) if cuts else target.Shape
     return profile(shape.Solids[0],obj.Label,t,kerf,frame,marks)
 
+def vector_plate(obj,t,kerf):
+    """The panel sketch is already in manufacturing coordinates."""
+    import vector_panels as panels
+    s=obj.VectorProfile
+    data=json.loads(s.VectorData)
+    poly=panels.V.outline(s.VectorData)
+    if (s.VectorFace or obj.VectorCut or poly.geom_type!='Polygon' or
+        abs(obj.Depth.Value-t)>1e-5 or len(obj.Shape.Solids)!=1 or
+        abs(obj.Shape.Volume-poly.area*t)>max(.0001,poly.area*t*1e-7)):
+        raise ValueError('Check panel profile and stock • راجع محيط وسمك اللوح · '+obj.Label)
+    if kerf:
+        padded=poly.buffer(kerf/2,join_style='mitre')
+        if (padded.is_empty or not padded.is_valid or padded.geom_type!='Polygon'
+                or len(padded.interiors)!=len(poly.interiors)):
+            raise ValueError('Kerf changes contours • التعويض غيّر المحيطات · '+obj.Label)
+        poly=padded
+    x,y,u,v=poly.bounds
+    def local(points):return [(a-x,b-y) for a,b in points]
+    loops=[local(r.coords[:-1]) for r in (*poly.interiors,poly.exterior)]
+    marks=[local(m) for m in panels.scores(data)]
+    return obj.Label,flat_layout.Contours(loops,marks),u-x,v-y
+
 def extract(objects,thickness,kerf=0.):
     import artwork
+    import vector_panels
     if kerf<0:raise ValueError('Negative kerf')
     parts=[]
     for obj in objects:
         if 'Invalid' in obj.State:raise ValueError(obj.Label)
         if artwork.ours(obj):
             parts.append(decorated(obj,thickness,kerf))
+            continue
+        if vector_panels.V.feature(obj) and hasattr(obj.VectorProfile,'PlaneOffset'):
+            parts.append(vector_plate(obj,thickness,kerf))
             continue
         solids=obj.Shape.Solids
         for i,solid in enumerate(solids):

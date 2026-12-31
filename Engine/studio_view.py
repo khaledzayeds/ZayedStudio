@@ -135,6 +135,17 @@ class Canvas(QVTKRenderWindowInteractor):
                     wood_view.shade(a,board,points,offset=offset,folded=folded)
             if o.Name.startswith('WoodBend') and hasattr(o,'Source'):
                 self.guides(o)
+            if profile and hasattr(profile,'PlaneOffset'):
+                import vector_panels
+                marked=vector_panels.marked_face(o)
+                if marked:
+                    f,lines=marked
+                    line=strokes([[tuple(f.multVec(vector_panels.A.Vector(x,y,.005))) for x,y in path]
+                                  for path in lines],(.03,.18,.78))
+                    line.PickableOff()
+                    line.GetProperty().SetLineWidth(2)
+                    self.r.AddActor(line)
+                    self.items[line]=o.Name
             paths=[]
             for e in (() if profile else s.Edges):
                 try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])
