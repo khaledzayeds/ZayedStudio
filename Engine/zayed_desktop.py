@@ -28,6 +28,7 @@ import artwork as ART, artwork_ui as ARTUI
 import vector_sketch as VS, vector_ui as VUI
 import face_mate as FM, mate_ui, drive_ui
 import context_parts as CP
+import reference_planes as RP, reference_ui as RU
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
@@ -47,6 +48,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
+    if RP.ours(o):return True
     if SJ.ours(o):return True
     if FM.ours(o):return True
     if ART.ours(o) or VS.sketch(o) or VS.feature(o):return True
@@ -169,6 +171,9 @@ class Studio(W.QMainWindow,ExportActions):
         for j,b in enumerate(self.choices):b.setChecked(j==i)
         clear(self.actions);self.buttons={}
         def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=UI.tool(self,label,fn)
+        if i in (0,6) or (i==1 and not self.editing()):
+            add(RU.TITLE,lambda:RU.open_panel(self))
+        if i==1:add(RU.CONVERT,lambda:RU.open_panel(self,convert=True))
         if i==0:
             add('Import Vector/استيراد متجهي',lambda:VUI.editor(self))
             add('Extrude/بثق',lambda:self.solid(False),True);add('Cut/قطع',lambda:self.solid(True))
@@ -393,6 +398,8 @@ class Studio(W.QMainWindow,ExportActions):
         if self.face:
             f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
             self.button(f,'Convert face/تحويل الوجه',lambda:CP.convert(self),'action')
+            self.button(f,'New body on face/جسم جديد على الوجه',lambda:RU.finish(self,RP.change(self.d,'Offset',[(o,self.face[1])],start=True)))
+            self.button(f,RU.TITLE,lambda:RU.open_panel(self))
             self.button(f,'Import Vector/استيراد متجهي',lambda:VUI.editor(self),'action')
             self.button(f,'Import artwork/استيراد زخرفة',lambda:ARTUI.editor(self),'action')
             if wood.base(o):self.button(f,'Wood Bend/ثنية خشب',lambda:BU.start(self),'action')
@@ -400,7 +407,15 @@ class Studio(W.QMainWindow,ExportActions):
             self.button(f,'Boss profile/ارسم مستطيل للبثق',lambda:self.onFace(False,'Rectangle'))
         def field(k,label,val,angle=False):
             self.inputs[k]=UI.dimension_card(self,f,label,val,angle or k=='BendAngle',k=='KFactor')
-        if o.TypeId==M.BODY:
+        if RP.ours(o):
+            f.addWidget(title(self.t(RU.MODES[list(RP.MODES).index(o.PlaneMode)])))
+            if o.PlaneMode in ('Offset','Angle'):
+                f.addWidget(title(f'{o.Parameter:g}'+('°' if o.PlaneMode=='Angle' else ' mm')))
+            self.button(f,'Edit plane/تعديل المستوى',lambda:RU.open_panel(self,o),'action')
+            self.button(f,'New body sketch/اسكتش في جسم جديد',lambda:RU.finish(self,RP.new_sketch(o)))
+            for src,key in RP.links(o):
+                self.button(f,src.Label+' · '+key,lambda src=src:self.pick(src.Name))
+        elif o.TypeId==M.BODY:
             f.addWidget(title(self.t('Active body/الجسم النشط')))
             self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
             self.button(f,'Bodies/أجسام',lambda:self.ribbon(7))
@@ -629,6 +644,7 @@ class Studio(W.QMainWindow,ExportActions):
     def editing(self):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):
+        if RP.ours(self.item()):return RU.open_panel(self,self.item())
         s=self.item()
         if SJ.ours(s):return joint_ui.open_editor(self,[],SJ.master(s))
         if FM.ours(s):return mate_ui.open_editor(self,s)
@@ -735,6 +751,7 @@ class Studio(W.QMainWindow,ExportActions):
         o=self.d.getObject(n.data(0,Q.UserRole))
         if SJ.ours(o):o=SJ.master(o)
         def supported(f):
+            if RP.ours(f):return True
             if SJ.ours(f):return True
             if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True
             if FM.ours(f):return True
