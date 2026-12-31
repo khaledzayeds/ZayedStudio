@@ -1,4 +1,5 @@
 """Extract through-cut paths from visible, constant-thickness solids."""
+import json
 import FreeCAD as A
 import Part
 import face_ops
@@ -20,12 +21,13 @@ def compensate(wire,distance):
         except Part.OCCError:continue
     raise ValueError('Invalid kerf offset • راجع عرض القطع')
 
-def profile(shape,label,t,kerf=0.):
+def profile(shape,label,t,kerf=0.,art_frame=None,marks=()):
     faces=shape.Faces
     for face in sorted(faces,key=lambda f:f.Area,reverse=True):
         if not isinstance(face.Surface,Part.Plane):continue
         if abs(face.Area*t-shape.Volume)>max(.0001,shape.Volume*1e-7):continue
         n=face.normalAt(0,0)
+        if art_frame and n.dot(art_frame.Rotation.multVec(A.Vector(0,0,1)))<1-1e-8:continue
         # Require two end caps and only walls perpendicular to the stock.
         caps=[]
         for other in faces:
@@ -40,7 +42,7 @@ def profile(shape,label,t,kerf=0.):
             if len(caps)!=2:continue
             if abs(abs((caps[0].CenterOfMass-caps[1].CenterOfMass).dot(n))-t)>1e-5:continue
             if not (caps[0].CenterOfMass-caps[1].CenterOfMass).cross(n).Length<1e-5:continue
-            frame=face_ops.frame(face).inverse()
+            frame=(art_frame or face_ops.frame(face)).inverse()
             loops=[]
             outer=face.OuterWire
             for wire in sorted(face.Wires,key=lambda w:w.isSame(outer)):
@@ -54,15 +56,36 @@ def profile(shape,label,t,kerf=0.):
                 loops.append([(p.x,p.y) for p in pts[:-1]])
             xs,ys=zip(*loops[-1])
             x,y=min(xs),min(ys)
-            return label,[[(u-x,v-y) for u,v in loop] for loop in loops],max(xs)-x,max(ys)-y
+            def local(paths):
+                return [[(u-x,v-y) for u,v in loop] for loop in paths]
+            return label,flat_layout.Contours(local(loops),local(marks)),max(xs)-x,max(ys)-y
     raise ValueError('Check thickness or non-through cut / راجع السمك والقطع النافذ · '+label)
 
 
+def decorated(obj,t,kerf):
+    import artwork
+    target,names=obj.ArtFace
+    if 'Invalid' in target.State or len(target.Shape.Solids)!=1 or artwork.ours(target):
+        raise ValueError('Use one artwork on a single plate • استخدم زخرفة واحدة على لوح واحد')
+    _,frame=artwork.support(target,names[0])
+    data=json.loads(obj.Design)
+    if (frame.Rotation.multVec(A.Vector(0,0,1))-A.Vector(*data['normal'])).Length>1e-5:
+        raise ValueError('Support face changed • وجه اللوح اتغير')
+    # Recover nominal through geometry without interpreting pockets as engraving.
+    marks=[pts for op,pts in artwork.paths(data) if op=='Engrave']
+    cuts=[r for r in data['paths'] if r['op']=='Cut']
+    shape=artwork.build(target,names[0],dict(data,paths=cuts)) if cuts else target.Shape
+    return profile(shape.Solids[0],obj.Label,t,kerf,frame,marks)
+
 def extract(objects,thickness,kerf=0.):
+    import artwork
     if kerf<0:raise ValueError('Negative kerf')
     parts=[]
     for obj in objects:
         if 'Invalid' in obj.State:raise ValueError(obj.Label)
+        if artwork.ours(obj):
+            parts.append(decorated(obj,thickness,kerf))
+            continue
         solids=obj.Shape.Solids
         for i,solid in enumerate(solids):
             name=obj.Label+(' #'+str(i+1) if len(solids)>1 else '')

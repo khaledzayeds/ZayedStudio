@@ -53,7 +53,7 @@ class Layout(W.QDialog):
         self.scene.clear()
         self.placed=[]
         for b in self.outputs:b.setEnabled(False)
-        self.info.setText(self.w.t('Visible solids · through cuts only · set kerf to zero for external compensation/الأجسام الظاهرة · قطع نافذ فقط · اختار صفر للتعويض الخارجي'))
+        self.info.setText(self.w.t('Flat plates · Artwork engraving in blue · Kerf affects cuts only/ألواح مسطحة · نقش الزخرفة بالأزرق · التعويض للقص فقط'))
 
     def arrange(self):
         self.invalidate()
@@ -74,9 +74,19 @@ class Layout(W.QDialog):
                 item=self.scene.addPath(path,G.QPen(G.QColor('#f3d6a0'),0),G.QBrush(G.QColor('#ae7947')))
                 item.setTransform(G.QTransform(1,0,0,-1,0,height))
                 item.setToolTip(name)
+                if loops.marks:
+                    marks=G.QPainterPath()
+                    for points in loops.marks:
+                        marks.moveTo(*points[0])
+                        for x,y in points[1:]:marks.lineTo(x,y)
+                    pen=G.QPen(G.QColor('#42caff'),1.5)
+                    pen.setCosmetic(True)
+                    overlay=self.scene.addPath(marks,pen)
+                    overlay.setTransform(item.transform())
+                    overlay.setToolTip(name+' · ENGRAVE')
             self.view.fitInView(self.scene.sceneRect(),C.Qt.KeepAspectRatio)
             self.info.setText(self.w.t('Parts/قطع')+f'  {len(self.placed)}   ·   '+self.w.t('Contours/مسارات')+
-                              f'  {sum(len(p[1]) for p in self.placed)}   ·   '+self.w.t('Kerf/عرض القطع')+f' {key[1]:g} mm')
+                              f'  CUT {sum(len(p[1]) for p in self.placed)}   ·   ENGRAVE {sum(len(p[1].marks) for p in self.placed)}   ·   '+self.w.t('Kerf/عرض القطع')+f' {key[1]:g} mm')
             for b in self.outputs:b.setEnabled(True)
         except Exception as exc:
             self.info.setText(str(exc))

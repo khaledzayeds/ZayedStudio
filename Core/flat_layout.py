@@ -2,6 +2,12 @@
 from math import isfinite
 from pathlib import Path
 
+class Contours(list):
+    """Closed cut contours in machining order, with independent score paths."""
+    def __init__(self,cuts,marks=()):
+        super().__init__(cuts)
+        self.marks=marks
+
 
 def pack(parts,width,height,gap,rotate=True):
     if not all(map(isfinite,(width,height,gap))) or min(width,height)<=0 or gap<0:
@@ -32,7 +38,9 @@ def pack(parts,width,height,gap,rotate=True):
             if t>top:new.add((l,top,r,t))
         free=[p for p in new if not any(p!=q and p[0]>=q[0] and p[1]>=q[1]
               and p[2]<=q[2] and p[3]<=q[3] for q in new)]
-        contours=[[(x+h-v,y+u) if turn else (x+u,y+v) for u,v in loop] for loop in loops]
+        def transform(paths):
+            return [[(x+h-v,y+u) if turn else (x+u,y+v) for u,v in loop] for loop in paths]
+        contours=Contours(transform(loops),transform(getattr(loops,'marks',())))
         placed.append((label,contours,(x,y,x+a,y+b)))
     return placed
 
@@ -40,15 +48,33 @@ def pack(parts,width,height,gap,rotate=True):
 def write(path,placed,width,height):
     path=Path(path)
     loops=[loop for _,contours,_ in placed for loop in contours]
+    marks=[line for _,contours,_ in placed for line in getattr(contours,'marks',())]
     if not loops:raise ValueError('Empty layout')
     if path.suffix.lower()=='.svg':
         lines=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}mm" height="{height}mm" viewBox="0 0 {width} {height}">',
-               '<g fill="none" stroke="black" stroke-width="0.05">']
+               '<g id="ENGRAVE" fill="none" stroke="blue" stroke-width="0.05">']
+        for line in marks:
+            points=' '.join(f'{x:.6f},{height-y:.6f}' for x,y in line)
+            lines.append(f'<polyline points="{points}"/>')
+        lines.extend(['</g>','<g id="CUT" fill="none" stroke="black" stroke-width="0.05">'])
         for loop in loops:
             points=' '.join(f'{x:.6f},{height-y:.6f}' for x,y in loop)
             lines.append(f'<polygon points="{points}"/>')
         lines.extend(['</g>','</svg>'])
     elif path.suffix.lower()=='.dxf':
+        if marks:
+            from Core import vector_art  # Load the same optional dependencies as face DXF.
+            import ezdxf
+            doc=ezdxf.new('R2010',units=4)
+            ms=doc.modelspace()
+            for layer,color,paths in [('ENGRAVE',5,marks),('CUT',1,loops)]:
+                doc.layers.add(layer,color=color)
+                for pts in paths:
+                    closed=pts[0]==pts[-1]
+                    ms.add_lwpolyline(pts[:-1] if closed else pts,close=closed or layer=='CUT',
+                                      dxfattribs={'layer':layer})
+            doc.saveas(str(path))
+            return
         lines=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1015','9','$INSUNITS','70','4',
                '0','ENDSEC','0','SECTION','2','ENTITIES']
         for loop in loops:
