@@ -83,8 +83,8 @@ class Canvas(QVTKRenderWindowInteractor):
             bb=s.BoundBox
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
             tint=(.22,.69,.78) if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
-            support=o
-            if getattr(o,'MatePart',None):support=o.MatePart[0]
+            import part_refs
+            support=part_refs.original(o)
             profile=getattr(o,'VectorProfile',None)
             if profile and profile.VectorFace:support=profile.VectorFace[0]
             visited=set()
@@ -94,7 +94,7 @@ class Canvas(QVTKRenderWindowInteractor):
             bent=support is not None and support.Name.startswith('WoodBend') and hasattr(support,'Source')
             board=wood.base(support.Source if bent else support)
             panel=hasattr(o,'PanelIndex') or (hasattr(o,'Assembly') and o.Name.startswith('Board'))
-            if getattr(o,'LaserStock','')=='Birch':
+            if getattr(support,'LaserStock','')=='Birch':
                 panel=True
                 tint=(.96,.77,.52)
             if board:tint=wood.materials.get(board.BoardMaterial,tint)
@@ -135,12 +135,12 @@ class Canvas(QVTKRenderWindowInteractor):
                     wood_view.shade(a,board,points,offset=offset,folded=folded)
             if o.Name.startswith('WoodBend') and hasattr(o,'Source'):
                 self.guides(o)
-            if profile and hasattr(profile,'PlaneOffset'):
-                import vector_panels
-                marked=vector_panels.marked_face(o)
+            if profile or getattr(o,'MoveSource',None) or getattr(o,'MatePart',None) or getattr(o,'JointSource',None):
+                import FreeCAD
+                marked=part_refs.scores(o)
                 if marked:
                     f,lines=marked
-                    line=strokes([[tuple(f.multVec(vector_panels.A.Vector(x,y,.005))) for x,y in path]
+                    line=strokes([[tuple(f.multVec(FreeCAD.Vector(x,y,.005))) for x,y in path]
                                   for path in lines],(.03,.18,.78))
                     line.PickableOff()
                     line.GetProperty().SetLineWidth(2)

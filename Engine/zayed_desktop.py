@@ -27,6 +27,7 @@ from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
 import vector_sketch as VS, vector_ui as VUI
 import face_mate as FM, mate_ui, drive_ui
+import component_motion as CM, motion_ui
 import context_parts as CP
 import reference_planes as RP, reference_ui as RU
 import sketch_picture as PIC
@@ -49,6 +50,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
+    if CM.ours(o):return True
     if RP.ours(o):return True
     if SJ.ours(o):return True
     if FM.ours(o):return True
@@ -241,6 +243,8 @@ class Studio(W.QMainWindow,ExportActions):
             import panel_import_ui
             add('Panels from drawing/ألواح من رسم',lambda:panel_import_ui.show(self))
             add('Insert part/إدراج قطعة',lambda:CP.load(self))
+            add(motion_ui.MOVE,lambda:motion_ui.open_editor(self))
+            add(motion_ui.LOCK,lambda:motion_ui.open_editor(self,True))
             add('Smart Joinery/تعشيق ذكي',lambda:joint_ui.open_editor(self,visible(self.d)))
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
@@ -337,6 +341,7 @@ class Studio(W.QMainWindow,ExportActions):
         for o in objects:
             parent=self.nodes.get(owners.get(o.Name),self.tree)
             n=W.QTreeWidgetItem(parent,[o.Label])
+            if CM.fixed(o):n.setText(0,'(f) '+o.Label)
             if parent!=self.tree:parent.setExpanded(True)
             if o.TypeId==M.SK:
                 state=E.state(o)
@@ -398,6 +403,7 @@ class Studio(W.QMainWindow,ExportActions):
             self.button(f,'Start sketch/ابدأ اسكتش',lambda:self.ribbon(1),'action')
             f.addStretch();return
         f.addWidget(W.QLabel(o.Label))
+        if CM.fixed(o):f.addWidget(title(self.t('Fixed in assembly/ثابتة في التجميع')))
         if self.face:
             f.addWidget(title(self.t('Selected face/الوجه المحدد')+'   '+self.face[1]))
             self.button(f,'Convert face/تحويل الوجه',lambda:CP.convert(self),'action')
@@ -422,6 +428,11 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title(self.t('Active body/الجسم النشط')))
             self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
             self.button(f,'Bodies/أجسام',lambda:self.ribbon(7))
+        elif CM.ours(o):
+            f.addWidget(title('XYZ   %.2f, %.2f, %.2f mm'%tuple(o.Translation)))
+            f.addWidget(title('XYZ   %.2f°, %.2f°, %.2f°'%tuple(o.RotationXYZ)))
+            self.button(f,motion_ui.MOVE,lambda:motion_ui.open_editor(self),'action')
+            self.button(f,motion_ui.LOCK,lambda:motion_ui.open_editor(self,True))
         elif SJ.ours(o):
             joint=SJ.master(o)
             for src,key in SJ.refs(joint):f.addWidget(title(src.Label+' · '+key))
@@ -649,6 +660,7 @@ class Studio(W.QMainWindow,ExportActions):
     def editing(self):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):
+        if CM.ours(self.item()):return motion_ui.open_editor(self)
         if RP.ours(self.item()):return RU.open_panel(self,self.item())
         s=self.item()
         if SJ.ours(s):return joint_ui.open_editor(self,[],SJ.master(s))
@@ -757,6 +769,7 @@ class Studio(W.QMainWindow,ExportActions):
         o=self.d.getObject(n.data(0,Q.UserRole))
         if SJ.ours(o):o=SJ.master(o)
         def supported(f):
+            if CM.ours(f):return True
             if RP.ours(f):return True
             if SJ.ours(f):return True
             if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True

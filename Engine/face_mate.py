@@ -42,6 +42,8 @@ def reference(obj,name,concentric=False):
 def pose(base,part,values,normals=None,concentric=False,flip=False):
     fixed,a=base
     mobile,b=part
+    if getattr(mobile,'AssemblyFixed',False):
+        raise ValueError('Float the moving part first • حرّر القطعة المتحركة الأول')
     if fixed==mobile or fixed.Document!=mobile.Document:
         raise ValueError('Choose two different parts • اختار قطعتين مختلفتين')
     if any(len(o.Shape.Solids)!=1 or 'Invalid' in o.State for o in (fixed,mobile)):

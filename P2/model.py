@@ -43,7 +43,7 @@ def transaction(d,label,source=None):
             if (hasattr(obj,'TabEdge') or hasattr(obj,'JointSource')) and ('Invalid' in obj.State or
                     (obj.Shape.isNull() and not (getattr(obj,'Side',None)==2 and obj.JointSource.Suppressed))):
                 raise ValueError(obj.Label+' • '+obj.getStatusString())
-            if hasattr(obj,'MatePart') and ('Invalid' in obj.State or obj.Shape.isNull()):
+            if (hasattr(obj,'MatePart') or hasattr(obj,'MoveSource')) and ('Invalid' in obj.State or obj.Shape.isNull()):
                 raise ValueError(obj.Label+' • '+obj.getStatusString())
             if (hasattr(obj,'VectorData') or hasattr(obj,'VectorProfile')) and ('Invalid' in obj.State or obj.Shape.isNull()):
                 raise ValueError(obj.Label+' • '+obj.getStatusString())

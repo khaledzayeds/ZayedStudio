@@ -3,6 +3,7 @@ import json
 import FreeCAD as A
 import Part
 import face_ops
+import part_refs
 from Core import flat_layout
 
 
@@ -62,7 +63,7 @@ def profile(shape,label,t,kerf=0.,art_frame=None,marks=()):
     raise ValueError('Check thickness or non-through cut / راجع السمك والقطع النافذ · '+label)
 
 
-def decorated(obj,t,kerf):
+def decorated(obj,t,kerf,result=None,delta=None):
     import artwork
     target,names=obj.ArtFace
     if 'Invalid' in target.State or len(target.Shape.Solids)!=1 or artwork.ours(target):
@@ -75,6 +76,20 @@ def decorated(obj,t,kerf):
     marks=[pts for op,pts in artwork.paths(data) if op=='Engrave']
     cuts=[r for r in data['paths'] if r['op']=='Cut']
     shape=artwork.build(target,names[0],dict(data,paths=cuts)) if cuts else target.Shape
+    if result is not None:
+        # Restore only the volume removed by Artwork engraving. The joint
+        # still owns its final silhouette, through slots and reliefs.
+        stock=result.Shape
+        if marks:
+            pockets=shape.cut(obj.Shape)
+            pockets.Placement=delta.multiply(pockets.Placement)
+            stock=stock.fuse(pockets).removeSplitter()
+            if len(stock.Solids)!=1 or not stock.isValid():
+                raise ValueError('Check engraving against joint • راجع تداخل النقش والتعشيق')
+        try:
+            return profile(stock.Solids[0],result.Label,t,kerf,delta.multiply(frame),marks)
+        except ValueError as e:
+            raise ValueError('Check stock, through slots and engraving overlap • راجع السمك وعمق التعشيق وتداخل النقش · '+result.Label) from e
     return profile(shape.Solids[0],obj.Label,t,kerf,frame,marks)
 
 def vector_plate(obj,t,kerf):
@@ -106,6 +121,15 @@ def extract(objects,thickness,kerf=0.):
     parts=[]
     for obj in objects:
         if 'Invalid' in obj.State:raise ValueError(obj.Label)
+        # Rigid placement alone does not alter manufacturing coordinates.
+        obj=part_refs.original(obj)
+        source,delta,joints=part_refs.trace(obj)
+        if joints and artwork.ours(source):
+            parts.append(decorated(source,thickness,kerf,obj,delta))
+            continue
+        if joints and (marked:=part_refs.scores(obj)):
+            parts.append(profile(obj.Shape.Solids[0],obj.Label,thickness,kerf,*marked))
+            continue
         if artwork.ours(obj):
             parts.append(decorated(obj,thickness,kerf))
             continue

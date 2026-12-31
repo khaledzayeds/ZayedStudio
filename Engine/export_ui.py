@@ -58,6 +58,11 @@ class ExportActions:
         import artwork
         designs=[o for o in self.d.Objects if artwork.ours(o)]
         if designs:
+            import part_refs,flat_ui
+            for item in self.visible_objects(self.d):
+                source,_,joints=part_refs.trace(item)
+                if joints and artwork.ours(source):
+                    return flat_ui.show(self)
             o=self.item()
             if not artwork.ours(o):
                 if len(designs)!=1:raise ValueError(self.t('Select artwork/اختار الزخرفة من الشجرة'))

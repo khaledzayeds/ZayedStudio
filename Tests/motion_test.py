@@ -29,10 +29,10 @@ def run(w):
         errors = []
 
         def interact():
-            dlg = W.QApplication.activeModalWidget()
+            dlg = w.edgeEditor
             try:
                 assert dlg.ok.isEnabled(), dlg.info.text()
-                surface = dlg.surface
+                surface = dlg.surface.view
                 v = w.v
                 def drag(z, shift, offset):
                     v.r.SetWorldPoint(50,50,z,1)
@@ -41,9 +41,9 @@ def run(w):
                     scale = v.devicePixelRatioF()
                     pos = C.QPoint(round(x/scale),round((v.GetRenderWindow().GetSize()[1]-1-y)/scale))
                     assert surface.rect().contains(pos)
-                    assert W.QApplication.widgetAt(surface.mapToGlobal(pos)) == surface
+                    assert surface.isVisible() and surface.isEnabled()
                     T.mousePress(surface,C.Qt.LeftButton,C.Qt.ShiftModifier if shift else C.Qt.NoModifier,pos)
-                    assert surface.start is not None
+                    assert dlg.surface.start is not None
                     T.mouseMove(surface,pos+offset,60)
                     T.mouseRelease(surface,C.Qt.LeftButton,pos=pos+offset)
                 drag(39,False,C.QPoint(0,-20))

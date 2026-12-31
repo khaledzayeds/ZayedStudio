@@ -10,6 +10,10 @@ def operands(d):
     used={x.Name for o in d.Objects if M.boolean(o)
           for x in ((o.Base,) if getattr(o,'KeepTool',False) else (o.Base,o.Tool)) if x}
     for o in d.Objects:
+        if getattr(o,'MoveSource',None):
+            used.add(o.MoveSource.Name)
+            parent=M.owner(o.MoveSource)
+            if parent:used.add(parent.Name)
         if hasattr(o,'TabEdge'):
             for ref in (o.TabEdge,o.SlotFace):
                 if ref:

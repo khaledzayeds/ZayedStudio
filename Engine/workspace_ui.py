@@ -149,6 +149,7 @@ PATHS={
 'Loft':'M2 18Q12 10 22 18Q12 26 2 18L6 5Q12 0 18 5L22 18 M6 5Q12 10 18 5',
 'Guided':'M2 18Q6 1 20 4L22 13Q10 11 6 22Z M4 20Q9 7 21 8 M8 7L13 15',
 'Picture':'M2 4H22V20H2Z M3 17L9 10L14 15L17 12L22 17 M15 8A2 2 0 1 0 19 8A2 2 0 1 0 15 8',
+'Fix':'M5 10H19V22H5Z M8 10V6A4 4 0 0 1 16 6V10M12 14V18',
 'Reference':'M2 10L15 4L22 8L9 14Z M2 16L9 20L22 14 M2 10V16 M22 8V14',
 'Convert':'M2 4H15V13H2Z M7 17V21H21V11H18 M11 10L17 16 M12 16H17V11',
 'StudioPlane':'M2 15L12 4H22L12 15Z M5 19H16L22 12',
@@ -184,9 +185,10 @@ GROUPS=[
  [('Surfaces/أسطح','')],
  [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF|Prepare for laser')],
  [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF|Prepare for laser')],
- [('Build/تجميع','Insert part|Reference plane|Smart Joinery|Panels from drawing|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
+ [('Build/تجميع','Insert part|Move component|Fix or float|Reference plane|Smart Joinery|Panels from drawing|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Explode|Assemble'),('Export/تصدير','STEP|DXF')],
  [('Bodies/أجسام','New body|Linked copy|Link dimensions|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Fit slot|Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
 SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
+       'Move component':'Move/تحريك','Fix or float':'Fix/تثبيت',
        'Reference plane':'Plane/مستوى','Convert entities':'Convert/تحويل',
        'Rectangle':'Rect/مستطيل','Artwork':'Artwork/زخرفة','Move • Rotate':'Move/تحريك','Wood Base':'Board/لوح',
        'Linear pattern':'Linear/خطي','Circular pattern':'Circular/دائري','New assembly':'New/جديد','Blender .blend':'Blender'}
@@ -231,7 +233,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.42.2')
+    logo.setToolTip('Zayed Studio  ·  0.43')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')
