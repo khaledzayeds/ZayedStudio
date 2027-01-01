@@ -1,4 +1,10 @@
-# Zayed Studio · Desktop 0.52
+# Zayed Studio · Desktop 0.53
+
+## Sketch relations
+
+In Sketch, finish the active drawing tool and click a segment. Ctrl-click a second segment or endpoint. Properties on the left lists applicable relations by geometry type. The solver checks the choice on apply. Click a relation badge and press Delete to remove it. Manage constraints also works when zoom or crowded dimensions hide a badge.
+
+Blue geometry can still move, green geometry is constrained, orange marks the selection. The DoF count describes the entire sketch. Drag a dimension to place it or double-click to edit. Line and arc alignment guides help position points without creating a permanent relation. Hold Alt to bypass snapping.
 
 ## Editing a moved part
 

@@ -32,6 +32,17 @@ class Notes:
         self.controls={}
         if s is None:return
         linked=self.linked=SS.copies(s)
+        self.free=set()
+        if E.state(s)=='free':
+            getter=getattr(s,'getGeometryWithDependentParameters',None)
+            if getter:self.free={i for i,_ in getter() if i>=0}
+            if not self.free:self.free=set(range(s.GeometryCount))
+        self.opposites=set()
+        for c in s.Constraints:
+            if c.Name.rstrip('0123456789')=='Width' and c.First>=0:
+                start=c.First
+                if start+3<s.GeometryCount and all(isinstance(g,Part.LineSegment) for g in s.Geometry[start:start+4]):
+                    self.opposites.update((start+2,start+3))
         self.offsets=E.slots(s);self.status=E.state(s)
         self.owner,self.frame=sketch_pose(s)
         if preview is not None:self.frame=preview.multiply(self.frame)
@@ -124,8 +135,20 @@ class Notes:
     def symbols(self):
         for j,label,pt in self.marks:
             a,b=self.project(pt)
-            x,y=a+12,b+12
-            while any(abs(x-u)<18 and abs(y-v)<18 for _,u,v in self.badges):x+=19
+            width,height=self.v.GetRenderWindow().GetSize()
+            if not (0<=a<=width and 0<=b<=height):continue
+            def positions():
+                for r in (14,35,56):
+                    for dx,dy in ((1,1),(-1,1),(1,-1),(-1,-1),(0,1),(0,-1),(1,0),(-1,0)):
+                        x,y=a+dx*r,b+dy*r
+                        if not (12<x<width-12 and 11<y<height-11):continue
+                        if any(abs(x-u)<22 and abs(y-v)<21 for _,u,v in self.badges):continue
+                        if any(abs(x-u)<w+12 and abs(y-v)<24 for _,u,v,w in self.labels):continue
+                        if any(abs(x-u)<12 and abs(y-v)<12 for _,_,(u,v) in self.handles):continue
+                        yield x,y
+            point=next(positions(),None)
+            if point is None:continue
+            x,y=point
             self.badges.append((j,x,y))
             text=vtkTextActor();text.SetInput(' '+label+' ')
             t=text.GetTextProperty();t.SetFontSize(13 if self.selection==('Constraint',j) else 11);t.BoldOn()
@@ -201,22 +224,30 @@ class Notes:
         if not self.v.mode or self.v.mode in ('Rectangle','Circle','Line','Arc')+SS.CURVES:
             color=E.COLORS[self.status]
             rgb=tuple(int(color[i:i+2],16)/255 for i in (1,3,5))
-            self.poly([[self.project(p) for p in path] for path in self.paths],rgb,2.5)
+            fixed=(.29,.89,.67)
+            for free in (True,False):
+                group=[[self.project(p) for p in path] for item,path in zip(self.items,self.paths)
+                       if (item[0] in self.free)==free]
+                if group:self.poly(group,rgb if free or self.status=='error' else fixed,2.5)
             for item,path in zip(self.items,self.paths):
                 i=item[0]
                 if self.selection==('Geometry',i) or i in self.selected or i in self.construction:
                     color=(1,.51,.07) if self.selection==('Geometry',i) or i in self.selected else (.72,.52,1)
                     self.poly([[self.project(p) for p in path]],color,4)
             self.handles=[(i,j,self.project(p)) for i,j,p in self.points]
-            self.poly([[(x-4,y-4),(x+4,y-4),(x+4,y+4),(x-4,y+4),(x-4,y-4)] for i,j,(x,y) in self.handles],rgb,2.8)
+            for free in (True,False):
+                group=[[(x-4,y-4),(x+4,y-4),(x+4,y+4),(x-4,y+4),(x-4,y-4)]
+                       for i,j,(x,y) in self.handles if (i in self.free)==free]
+                if group:self.poly(group,rgb if free or self.status=='error' else fixed,2.8)
             if not self.v.mode:
                 for i,pts in self.controls.items():
                     screen=[self.project(p) for p in pts]
                     self.poly([screen],(.48,.68,.86),1.3)
                     self.handles.extend((i,-j,pt) for j,pt in enumerate(screen,1))
                     self.poly([[(x-5,y-5),(x+5,y-5),(x+5,y+5),(x-5,y+5),(x-5,y-5)] for x,y in screen],(1,.68,.19),3)
-        if not self.v.mode:self.symbols()
-        if not self.enabled:return
+        if not self.enabled:
+            if not self.v.mode:self.symbols()
+            return
         W,H=self.v.GetRenderWindow().GetSize()
         if min(W,H)<80:return
         lines=[]
@@ -225,8 +256,11 @@ class Notes:
         center=[self.project(p) for _,k,a,b,_,_ in self.items for p in (a,b)]
         bounds=[(min(v),max(v)) for v in zip(*center)]
         center=tuple(sum(v)/len(v) for v in zip(*center))
-        for i,k,a,b,label,idx in self.items:
+        # Reserve dragged positions before automatic labels.
+        for i,k,a,b,label,idx in sorted(self.items,key=lambda row:str(row[0]) not in self.offsets):
             if k=='curve' or i in self.linked:continue
+            if i in self.opposites and idx is None and str(i) not in self.offsets and i not in self.selected:continue
+            start=len(lines)
             p,q=self.project(a),self.project(b)
             d=unit(vec(p,q));n=normal(d)
             mid=plus(p,vec(p,q),.5)
@@ -268,9 +302,22 @@ class Notes:
             if not (-half<x<W+half and -15<y<H+15):
                 if not (min(p[0],q[0])<W and max(p[0],q[0])>0 and min(p[1],q[1])<H and max(p[1],q[1])>0):continue
             x=max(half+2,min(W-half-2,x));y=max(14,min(H-14,y))
-            for _ in range(0 if placed else 4):
-                if not any(abs(x-u)<half+w and abs(y-v)<25 for _,u,v,w in self.labels):break
-                y+=26 if y<H-42 else -26
+            if not placed:
+                location=None
+                for ring in range(7):
+                    for dx,dy in ((0,ring),(0,-ring),(ring,0),(-ring,0)):
+                        tx,ty=x+dx*(2*half+5),y+dy*27
+                        if not (half<=tx<=W-half and 13<=ty<=H-13):continue
+                        if any(abs(tx-u)<half+w+2 and abs(ty-v)<26 for _,u,v,w in self.labels):continue
+                        if any(abs(tx-u)<half+5 and abs(ty-v)<17 for _,_,(u,v) in self.handles):continue
+                        location=tx,ty
+                        break
+                    if location:break
+                if not location:
+                    del lines[start:]
+                    continue
+                if location!=(x,y):lines.append([(x,y),location])
+                x,y=location
             self.labels.append((i,x,y,half))
             text=vtkTextActor();text.SetInput(' '+label+' ')
             t=text.GetTextProperty();t.SetFontSize(16);t.BoldOn()
@@ -279,6 +326,7 @@ class Notes:
             t.SetBackgroundColor(.065,.12,.19);t.SetBackgroundOpacity(.96)
             text.SetDisplayPosition(round(x),round(y));text.PickableOff()
             self.actors.append(text)
+        if not self.v.mode:self.symbols()
         pts=vtkPoints();cells=vtkCellArray()
         for path in lines:
             cells.InsertNextCell(len(path))

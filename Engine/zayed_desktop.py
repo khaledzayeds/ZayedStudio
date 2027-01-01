@@ -171,6 +171,8 @@ class Studio(W.QMainWindow,ExportActions):
         self.inspector=W.QScrollArea();self.inspector.setWidgetResizable(True)
         self.inspector.setObjectName("panel")
         props=W.QWidget();self.inspector.setWidget(props);self.fields=W.QVBoxLayout(props)
+        self.fields.setSizeConstraint(W.QLayout.SetMinimumSize)
+        props.setStyleSheet("QPushButton{min-height:19px;padding:4px 6px} QLabel{min-height:16px}")
         self.pages.addWidget(self.inspector)
         self.commandPage=W.QScrollArea()
         self.commandPage.setWidgetResizable(True)
@@ -610,11 +612,6 @@ class Studio(W.QMainWindow,ExportActions):
             self.button(f,o.Base[0].Label,lambda:self.pick(o.Base[0].Name))
         elif o.TypeId in (M.SK,M.PAD,M.CUT):
             if o.TypeId==M.SK:
-                self.elementFields(o,f,field)
-                self.button(f,'Edit sketch/تعديل الاسكتش',self.editSketch,'action')
-                self.button(f,'Construction/إنشائي',lambda:self.erase(True))
-                if o.Constraints:
-                    self.button(f,'Manage constraints/إدارة القيود',lambda:self.manageRelations(o))
                 state=E.state(o)
                 status=self.t({'free':'Under Defined/غير مكتمل التقييد','fixed':'Fully Defined/مقيّد بالكامل','error':'Constraint error/تعارض قيود'}[state])
                 if self.ar and state=='fixed':status+='  •  Fully Defined'
@@ -622,6 +619,13 @@ class Studio(W.QMainWindow,ExportActions):
                 indicator.setWordWrap(True)
                 indicator.setStyleSheet('color:'+E.COLORS[state]+';font-weight:600;padding:5px;background:#102031')
                 f.addWidget(indicator)
+                import quick_relations
+                quick_relations.panel(self,o,f)
+                self.elementFields(o,f,field)
+                self.button(f,'Edit sketch/تعديل الاسكتش',self.editSketch,'action')
+                self.button(f,'Construction/إنشائي',lambda:self.erase(True))
+                if o.Constraints:
+                    self.button(f,'Manage constraints/إدارة القيود',lambda:self.manageRelations(o))
                 hint=title(self.t('Drag points or labels. Double-click a value to edit./اسحب النقطة أو الرقم. دبل كليك على الرقم لتعديله.'))
                 f.addWidget(hint)
                 self.button(f,'Normal to sketch/عمودي على الرسم',lambda:self.align(o))

@@ -38,10 +38,13 @@ class Handles(C.QObject):
             if hit:
                 self.suppress=True
                 if hit[0]=='Geometry':self.selectEdge(hit[1],0,ctrl)
-                else:self.notes.selected.clear()
+                else:
+                    self.notes.selected.clear()
+                    self.w.focusElement(self.w.element)
                 self.message('Delete to remove selection/اضغط Delete لمسح المحدد')
                 return True
             if self.w.editing():
+                if not ctrl:self.w.populate()
                 self.box=W.QRubberBand(W.QRubberBand.Rectangle,self.v)
                 self.origin=pos.toPoint()
                 self.active='box'
@@ -50,6 +53,7 @@ class Handles(C.QObject):
                 return True
             return False
         self.notes.selection=None
+        if getattr(self.w,'quickRelations',None):self.w.populate()
         self.s=self.notes.sketch;self.start=self.v.xy(pos)
         self.key=key;self.pt=pt;self.tx=None;self.moved=False
         self.active='label' if key is not None else 'pole' if pt[1]<0 else 'point'
@@ -64,6 +68,7 @@ class Handles(C.QObject):
         else:ids[i]=pt
         self.notes.selection=('Geometry',next(reversed(ids))) if ids else None
         if ids:self.w.focusElement(next(reversed(ids)))
+        else:self.w.populate()
         self.v.draw()
     def boxSelect(self):
         area=self.box.geometry()
@@ -163,8 +168,10 @@ class Handles(C.QObject):
     def eventFilter(self,obj,e):
         t=e.type();T=C.QEvent
         if self.suppress and t==T.MouseButtonRelease:self.suppress=False;return True
-        if self.v.mode or self.w.pencil.active or self.v.solidPreview:return False
+        # A modal dimension editor can consume the double-click release.
+        # Any new press starts a fresh gesture, including in a drawing tool.
         if t in (T.MouseButtonPress,T.MouseButtonDblClick):self.suppress=False
+        if self.v.mode or self.w.pencil.active or self.v.solidPreview:return False
         if self.active and t==T.KeyPress:
             if e.key()==Q.Key_Escape:self.finish(True)
             return True

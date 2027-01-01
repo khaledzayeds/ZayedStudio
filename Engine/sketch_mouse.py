@@ -62,6 +62,7 @@ class Pencil(C.QObject):
     def tol(self):
         return self.v.cam.GetParallelScale()*2/max(1,self.v.height())
     def snapped(self,pos):
+        self.guides=[]
         pt=self.v.point(pos);eps=9*self.tol()
         if not self.snap or W.QApplication.keyboardModifiers() & Q.AltModifier:return pt,''
         targets=[((0.,0.),'Origin/الأصل')]+[(p,'Vertex/رأس') for p in self.external]
@@ -90,6 +91,15 @@ class Pencil(C.QObject):
             a,b=self.tip
             if abs(y-b)<=eps and abs(x-a)>eps:return (align(0,x),b),self.w.t('Horizontal/أفقي')
             if abs(x-a)<=eps and abs(y-b)>eps:return (a,align(1,y)),self.w.t('Vertical/رأسي')
+        # Align to a projected vertex without adding a persistent constraint.
+        if self.end is None and self.tool not in SS.CURVES:
+            aligned=[x,y]
+            for axis in (0,1):
+                ref=min((q for q,_ in targets),key=lambda q:abs(q[axis]-pt[axis]))
+                if abs(ref[axis]-pt[axis])<eps*.55:
+                    aligned[axis]=ref[axis]
+                    self.guides.append(ref)
+            if self.guides:return tuple(aligned),self.w.t('Aligned/محاذاة')
         grid=(10*round(x/10),10*round(y/10))
         if self.v.gridOn and not self.v.frame and math.dist(grid,pt)<4*self.tol():return grid,self.w.t('Grid/شبكة')
         return pt,''
@@ -128,6 +138,10 @@ class Pencil(C.QObject):
         if self.end is not None:tip=self.w.t('Click to set curvature/حدّد انحناء القوس')
         if pos is not None:
             p,label=self.snapped(pos);x,y=p;r=self.tol()*5
+            for a,b in self.guides:
+                count=max(1,min(60,int(math.dist((a,b),p)/(2*r))))
+                def at(n):return a+(x-a)*n/count,b+(y-b)*n/count
+                self.add([[at(n),at(n+.55)] for n in range(count)],(.42,.86,.98),1)
             if label and self.tip and math.dist(self.tip,p)>r:
                 dx,dy=x-self.tip[0],y-self.tip[1]
                 if label in (self.w.t('Horizontal/أفقي'),self.w.t('Vertical/رأسي'),self.w.t('Tangent/تماس'),self.w.t('Perpendicular/عمودي')):

@@ -61,6 +61,7 @@ def run(w):
         s=w.item()
         def hit(x,y):
             T.mouseClick(v,Q.LeftButton,Q.NoModifier,C.QPoint(round(x),round(v.height()-1-y)))
+        assert any(k[0]==1 for k in v.notes.badges),(v.mode,v.notes.badges,v.notes.labels,[(j,v.notes.project(p)) for j,_,p in v.notes.marks])
         _,x,y=next(k for k in v.notes.badges if k[0]==1)
         hit(x,y)
         assert v.notes.selection==('Constraint',1)

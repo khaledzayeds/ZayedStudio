@@ -26,6 +26,10 @@ def candidates(geometry,tip):
         else:
             c=g.Location
             hits.append((xy(c),'Center/مركز'))
+            for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
+                q=c+V(dx,dy,0)*g.Radius
+                if isinstance(g,Part.Circle) or edge.distToShape(Part.Vertex(q))[0]<1e-6:
+                    hits.append((xy(q),'Quadrant/ربع الدائرة'))
             if not tip:continue
             p=V(*tip,0)-c
             r=g.Radius;d2=p.dot(p)
