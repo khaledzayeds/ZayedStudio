@@ -121,11 +121,11 @@ class Notes:
     def symbols(self):
         for j,label,pt in self.marks:
             a,b=self.project(pt)
-            x,y=a+15,b+14
-            while any(abs(x-u)<21 and abs(y-v)<21 for _,u,v in self.badges):x+=22
+            x,y=a+12,b+12
+            while any(abs(x-u)<18 and abs(y-v)<18 for _,u,v in self.badges):x+=19
             self.badges.append((j,x,y))
             text=vtkTextActor();text.SetInput(' '+label+' ')
-            t=text.GetTextProperty();t.SetFontSize(14);t.BoldOn()
+            t=text.GetTextProperty();t.SetFontSize(13 if self.selection==('Constraint',j) else 11);t.BoldOn()
             t.SetJustificationToCentered();t.SetVerticalJustificationToCentered()
             t.SetColor(1,1,1)
             t.SetBackgroundColor(*((.86,.34,.05) if self.selection==('Constraint',j) else (.07,.38,.45)))

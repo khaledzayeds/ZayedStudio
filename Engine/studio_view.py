@@ -52,7 +52,7 @@ class Canvas(QVTKRenderWindowInteractor):
         wood_view.light_studio(self.r)
         self.GetRenderWindow().AddRenderer(self.r)
         self.GetRenderWindow().SetMultiSamples(4)
-        self.r.SetBackground(1,1,1);self.r.SetBackground2(.84,.87,.92);self.r.GradientBackgroundOn()
+        self.r.SetBackground(.065,.105,.16);self.r.SetBackground2(.145,.215,.295);self.r.GradientBackgroundOn()
         self.notes=Notes(self)
         self.cam=self.r.GetActiveCamera();self.cam.ParallelProjectionOn()
         self.panels={}

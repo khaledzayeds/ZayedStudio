@@ -20,8 +20,8 @@ class Pencil(C.QObject):
     def lock(self,on):
         self.active=on
         w=self.w
-        for part in (w.head,w.tabs,w.views):part.parentWidget().setEnabled(not on)
-        for part in (w.tree,w.inspector):part.setEnabled(not on)
+        for part in (w.head,w.tabs,w.views,w.utility):part.parentWidget().setEnabled(not on)
+        for part in (w.tree,w.inspector,w.evaluateTab):part.setEnabled(not on)
         for key,b in w.buttons.items():
             b.setEnabled(not on or key in ('Snap','Finish','Back','Cancel') or
                          (self.tool not in SS.CURVES and key in ('Line','Arc','Smart Dimension')))

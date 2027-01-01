@@ -37,6 +37,8 @@ import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
 import classic_ui as Classic
+from studio_catalog import LINKS
+from plane_picker import Planes
 style=Classic.STYLE
 def row(parent):
     w=W.QFrame();w.setObjectName('bar')
@@ -88,8 +90,8 @@ class Studio(W.QMainWindow,ExportActions):
         self.utility=row(lay);self.macros=row(lay)
         for line in (self.utility,self.macros):
             line.setContentsMargins(8,2,5,2)
-            line.parentWidget().setFixedHeight(31)
-        self.tabStrip=W.QScrollArea();self.tabStrip.setFixedHeight(24)
+            line.parentWidget().setFixedHeight(39)
+        self.tabStrip=W.QScrollArea();self.tabStrip.setFixedHeight(29)
         self.tabStrip.setWidgetResizable(True)
         self.tabStrip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
         self.tabStrip.setHorizontalScrollBarPolicy(Q.ScrollBarAlwaysOff)
@@ -97,19 +99,24 @@ class Studio(W.QMainWindow,ExportActions):
         self.tabStrip.setWidget(tabs)
         self.head.setSpacing(2);self.tabs.setSpacing(0)
         self.strip=W.QScrollArea();self.strip.setWidgetResizable(True)
-        self.strip.setFixedHeight(85)
+        self.strip.setFixedHeight(79)
         self.strip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
         self.strip.horizontalScrollBar().setFixedHeight(7)
         commands=W.QFrame();commands.setObjectName('ribbon')
-        self.strip.setWidget(commands);lay.addWidget(self.strip)
+        self.strip.setWidget(commands)
         self.actions=W.QHBoxLayout(commands);self.actions.setContentsMargins(4,3,4,3);self.actions.setSpacing(1)
         self.tabRow=W.QWidget()
         line=W.QHBoxLayout(self.tabRow);line.setSpacing(0);line.setContentsMargins(0,0,0,0)
         line.addWidget(self.tabStrip,1)
+        self.allTools=W.QMenu(self)
+        more=W.QToolButton();more.setText('☰');more.setMenu(self.allTools)
+        more.setPopupMode(W.QToolButton.InstantPopup)
+        more.setToolTip('All tools · كل الأدوات')
+        line.addWidget(more)
         for text,delta in [('‹',-290),('›',290)]:
             btn=self.button(line,text,lambda d=delta:self.tabStrip.horizontalScrollBar().setValue(self.tabStrip.horizontalScrollBar().value()+d),'quick')
             btn.setFixedSize(22,23)
-        lay.addWidget(self.tabRow)
+        lay.addWidget(self.tabRow);lay.addWidget(self.strip)
         self.split=W.QSplitter()
         self.workspace=W.QWidget()
         scene=W.QHBoxLayout(self.workspace);scene.setContentsMargins(0,0,0,0);scene.setSpacing(0)
@@ -148,7 +155,10 @@ class Studio(W.QMainWindow,ExportActions):
         self.meta=title('');side.addWidget(self.meta)
         pane=W.QWidget();self.split.addWidget(pane)
         mid=W.QVBoxLayout(pane);mid.setContentsMargins(0,0,0,0);mid.setSpacing(0)
-        self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);mid.addWidget(self.v,1)
+        self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);self.canvasStack=W.QStackedLayout()
+        self.canvasStack.addWidget(self.v)
+        self.picker=Planes(self,pane);self.canvasStack.addWidget(self.picker)
+        mid.addLayout(self.canvasStack,1)
         nav=W.QHBoxLayout();nav.setContentsMargins(0,0,0,4)
         nav.addStretch();self.views=row(nav);nav.addStretch();mid.insertLayout(0,nav);self.views.setContentsMargins(1,0,1,0);nav.setContentsMargins(0,0,0,0)
         self.v.profileSnap=lambda:self.pencil.snap
@@ -167,7 +177,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.split.setCollapsible(0,False)
         self.split.setHandleWidth(1)
         self.foot=row(lay);self.foot.setContentsMargins(0,0,0,0);self.foot.setSpacing(0)
-        self.foot.parentWidget().setFixedHeight(21)
+        self.foot.parentWidget().setFixedHeight(28)
         self.units=W.QLabel();self.statusBar().addPermanentWidget(self.units)
         self.split.setStretchFactor(1,1);self.tools.resize(265,500);self.split.setSizes([265,1020]);self.split.setCollapsible(1,False)
         self.shell()
@@ -209,6 +219,7 @@ class Studio(W.QMainWindow,ExportActions):
     def managerPage(self,properties):
         command=getattr(self,'edgeEditor',None)
         page=(self.commandPage if command else self.inspector) if properties else self.outline
+        if properties and self.canvasStack.currentWidget()==self.picker:page=self.picker.panel
         self.pages.setCurrentWidget(page)
         self.featureTab.setChecked(not properties)
         self.propertyTab.setChecked(properties)
@@ -216,14 +227,19 @@ class Studio(W.QMainWindow,ExportActions):
         self.pick(name)
         self.managerPage(True)
     def language(self):
-        self.ar=not self.ar;self.shell();self.refresh()
+        self.picker.closePicker();self.ar=not self.ar;self.shell();self.refresh()
     def updateMeta(self):
         self.meta.setText('mm    •    '+self.t('Meshes/شبكات')+'  '+str(len(self.v.scene)))
     def ribbon(self,i):
         self.tab=i
-        for j,b in enumerate(self.choices):b.setChecked(j==i)
-        self.tabStrip.ensureWidgetVisible(self.choices[i]);clear(self.actions);self.buttons={}
-        def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=UI.tool(self,label,fn)
+        self.picker.closePicker()
+        Classic.navigate(self,i)
+        clear(self.actions);self.buttons={}
+        def add(label,fn,hot=False):
+            def invoke():
+                self.picker.closePicker()
+                return fn()
+            self.buttons[label.split('/')[0]]=UI.tool(self,label,invoke)
         if i in (0,6) or (i==1 and not self.editing()):
             add(RU.TITLE,lambda:RU.open_panel(self))
         if i==1:add(RU.CONVERT,lambda:RU.open_panel(self,convert=True))
@@ -243,10 +259,15 @@ class Studio(W.QMainWindow,ExportActions):
             self.planes.activated.connect(self.setPlane)
             self.planes.setEnabled(not self.editing())
             self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
-            add('Sketch/اسكتش',lambda:self.finishSketch() if self.editing() or self.pencil.active else self.planes.showPopup())
+            add('Sketch/اسكتش',lambda:self.finishSketch() if self.editing() or self.pencil.active else self.picker.showPicker())
             add('Normal/عمودي',self.normalTo)
             add('Relations/قيود',self.sketchMenu)
             add('Modify/تعديل',self.modifyMenu)
+            for label in RELATIONS+['Fillet/تدوير ركن','Chamfer/شطف ركن','Extend/تمديد','Separation/مسافة عمودية']:
+                add(label,lambda k=label:self.pencil.smart(k.split('/')[0]))
+            add('Construction/إنشائي',lambda:self.erase(True))
+            add('Delete selection/مسح المحدد',self.erase)
+            add('Link holes/ربط الفتحات',self.linkHoles)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
             add('Arc/قوس',lambda:self.pencil.start('Arc'))
             add('Spline/سبلاين',lambda:self.pencil.start('Spline'))
@@ -336,6 +357,10 @@ class Studio(W.QMainWindow,ExportActions):
             import assembly_review
             add('Interference/التداخل',lambda:assembly_review.show(self))
         if i==17:add('Loft/لوفت',lambda:self.load(ROOT/'Loft.FCStd',True))
+        if i in LINKS:
+            source,keys=LINKS[i]
+            for key in keys.split('|'):
+                add(key,lambda k=key:Classic.run_key(self,source,k))
         Classic.arrange(self)
     def confirm(self):
         if not self.dirty:return True
@@ -356,6 +381,7 @@ class Studio(W.QMainWindow,ExportActions):
         if self.confirm():self.v.Finalize();e.accept()
         else:e.ignore()
     def install(self,d,example=False):
+        self.picker.closePicker()
         self.v.cancel();self.pending=None
         self.editName=self.plane=''
         self.bodyName=''
@@ -424,7 +450,7 @@ class Studio(W.QMainWindow,ExportActions):
             if o.TypeId==M.SK:
                 state=E.state(o)
                 n.setText(0,{'fixed':'✓  ','free':'○  ','error':'!  '}[state]+o.Label)
-                n.setForeground(0,G.QBrush(G.QColor({'fixed':'#126943','free':'#135ea7','error':'#be2525'}[state])))
+                n.setForeground(0,G.QBrush(G.QColor({'fixed':'#4ae5b9','free':'#70baff','error':'#ff7777'}[state])))
             key='Sketch' if o.TypeId==M.SK else 'Extrude' if o.TypeId==M.PAD else 'Cut' if o.TypeId==M.CUT else o.Name.rstrip('0123456789')
             n.setIcon(0,Classic.icon(key))
             n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
@@ -909,6 +935,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.v.cam.SetViewUp(*frame.Rotation.multVec(A.Vector(0,1,0)))
         self.v.view('fit')
     def setPlane(self,index):
+        self.picker.closePicker()
         self.plane=['','XY','XZ','YZ'][index]
         if self.plane:
             self.face=None

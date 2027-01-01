@@ -1,16 +1,23 @@
-# Zayed Studio · Desktop 0.50
+# Zayed Studio · Desktop 0.51
 
-## Classic workspace
+## Five workspaces
 
-The first two tabs above the left pane share one space. **FeatureManager** shows the tree. A single click selects a feature. Open **PropertyManager** next to it, double-click a feature, or right-click and choose **Properties** to see its settings. Double-click a sketch to edit it.
+- **Design** holds Sketch, Features, Surfaces, Curves, Sheet Metal, Wood, Direct Editing, Evaluate and specialist groups.
+- **Assembly** works in the current document. Send to Assembly opens this workspace without copying the current part. Use Insert part to add another file. New assembly is a separate command.
+- **Slicing** reserves controls for slice setup, shaping, supports, editing and assembly guides. The red Send to Slicing button has no geometry transfer yet.
+- **Nesting** separates stock, layout and review. Prepare for laser opens the existing flat output workflow. Automatic nesting is reserved.
+- **Manufacture** groups exports, laser, CNC and costing. Cost opens the existing pricing tool.
 
-During an Extrude or Cut preview, the ribbon stays in place. Conflicting commands are greyed out. Switch to FeatureManager to inspect the tree and back to PropertyManager to continue the preview. Apply commits the operation. Cancel or Esc discards it. Both return to the tree. The right edge stays clear in English and Arabic.
+Choose a workspace, then a group. Use the horizontal scrollbar or the ☰ menu on the group row to see every command in that group. The red dot indicates planned or partial functionality. Hover for details. A planned button only reports its status. The desktop uses its own vector icons. English is the default. AR · EN switches languages. Some planned command titles remain in English.
 
-The desktop starts with a blank part on Features. Pick Front Plane, Top Plane or Right Plane in the tree to enter Sketch. Draw with the icons next to Smart Dimension. Choose Finish in the narrow toolbar above the ribbon, then Extruded Boss/Base. Select a flat face, draw another profile, finish and choose Extruded Cut. Use Search Commands to find an English label. Extra commands remain in the narrow row and the Assembly, Zayed Laser, Curves and Export tabs.
+## Sketch a part
 
-A red dot means unavailable or partial. Hover for details. Tab and Slot opens Smart Joinery. Base Flange/Tab starts the existing parametric sheet example. The full sheet-metal workflow is incomplete.
+1. Choose **Design → Sketch → Sketch**. Hover over a plane and click it or its label. Top is XY, Front is XZ and Right is YZ. Esc dismisses the chooser. Tree planes also work. To sketch on a flat face, select it on the model and pick a drawing tool directly.
+2. Draw a rectangle. Use Dimension or Relations to constrain it. Finish sketch is also pinned at the bottom.
+3. Use **Features → Extrude**. Inspect the preview, then Apply. Select a flat face, draw a circle, finish and use Cut.
+4. Switch between Model and Properties in the left pane. During Extrude or Cut previews you can inspect the tree without losing the settings. Apply, Cancel or Esc returns to the tree. Double-click a sketch to edit it.
 
-The optional ClassicLocal directory holds the owner's local reference images for toolbar glyphs. Without them Studio uses its built-in line icons. Reference images and review screenshots are excluded from the source backup.
+Sheet Metal → New sheet creates the existing parametric example. Smart Joinery is also searchable under Tab and Slot. The full sheet-metal workflow is incomplete.
 
 ## Moving connected parts
 
