@@ -38,8 +38,11 @@ class Panel(W.QWidget):
         w=self.w
         if getattr(w,'edgeEditor',None):raise ValueError('Finish the active tool')
         self.sizes=w.split.sizes()
-        self.hidden=[x for x in (w.head.parentWidget(),w.strip,
+        self.hidden=[x for x in (w.head.parentWidget(),w.strip,w.tabRow,
+                     w.manager.parentWidget(),w.utility.parentWidget(),w.macros.parentWidget(),w.foot.parentWidget(),
                      w.views.parentWidget(),w.tree,w.meta,w.search,w.treeTitle,w.inspector) if not x.isHidden()]
+        self.hidden.extend(b for rail in (w.leftRail,w.rightRail)
+                           for i in range(rail.count()) if (b:=rail.itemAt(i).widget()) and not b.isHidden())
         self.oldTools=w.tools.isHidden()
         self.shortcuts=[s for s in w.findChildren(G.QShortcut) if s!=self.escape and s.isEnabled()]
         for s in self.shortcuts:s.setEnabled(False)

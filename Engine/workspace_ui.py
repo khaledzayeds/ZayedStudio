@@ -197,66 +197,16 @@ def tool(w,label,fn,small=False):
     key=label.split('/')[0]
     b=W.QToolButton()
     b.setToolButtonStyle(Q.ToolButtonTextUnderIcon)
-    b.setIcon(icon(key,'#5cdec9' if key in ('Finish','Artwork','Extrude','Wood Bend') else '#bfd5e2'))
+    b.setIcon(icon(key,'#165e86'))
     n=18 if small else 23
     b.setIconSize(C.QSize(n,n))
     b.setText(w.t(SHORT.get(key,label)))
     b.setToolTip(w.t(label))
     b.setAccessibleName(w.t(label))
-    b.setMinimumWidth(42 if small or w.tab==1 else 61)
+    b.setMinimumWidth(40 if small or w.tab==1 else 54)
     b.setCursor(Q.PointingHandCursor)
     b.clicked.connect(lambda checked=False:w.run(fn))
     return b
-
-def arrange(w):
-    todo=dict(w.buttons)
-    def group(name,widgets):
-        if not widgets:return
-        box=W.QFrame();box.setObjectName('group')
-        col=W.QVBoxLayout(box);col.setContentsMargins(4,0,5,0);col.setSpacing(1)
-        line=W.QHBoxLayout();line.setSpacing(1)
-        for b in widgets:line.addWidget(b)
-        col.addLayout(line)
-        caption=W.QLabel(w.t(name));caption.setAlignment(Q.AlignCenter);caption.setObjectName('section')
-        col.addWidget(caption)
-        w.actions.addWidget(box)
-    if w.tab==1:group('Plane/مستوى',[w.planes])
-    for name,keys in GROUPS[w.tab]:
-        group(name,[todo.pop(k) for k in (keys.split('|') if keys else list(todo)) if k in todo])
-    group('Tools/أدوات',list(todo.values()))
-    w.actions.addStretch()
-    w.actions.parentWidget().setMinimumWidth(w.actions.sizeHint().width())
-    w.strip.horizontalScrollBar().setValue(0)
-
-def shell(w,example):
-    w.treeTitle.setText(w.t('FEATURE TREE/شجرة التصميم'))
-    w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
-    logo=W.QLabel('Z')
-    logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.48')
-    w.head.addWidget(logo)
-    for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
-        b=w.button(w.head,label,fn,'quick')
-        b.setToolTip({'↶':w.t('Undo/تراجع'),'↷':w.t('Redo/إعادة')}.get(label,w.t(label)))
-        b.setAccessibleName(b.toolTip());b.setText('')
-        b.setIcon(icon(label.split('/')[0]));b.setIconSize(C.QSize(19,19))
-    w.fileTitle=W.QLabel()
-    w.fileTitle.setMaximumWidth(162)
-    w.fileTitle.setMinimumWidth(70)
-    w.head.addWidget(w.fileTitle,1)
-    if w.d:w.caption()
-    w.choices=[]
-    for i,label in enumerate(['Model/مجسمات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Fabrication/تصنيع','Export/تصدير','Assembly/تجميع','Bodies/أجسام']):
-        b=w.button(w.tabs,label,lambda i=i:w.ribbon(i),'tab')
-        b.setCheckable(True);w.choices.append(b)
-    w.tabs.addStretch()
-    b=w.button(w.tabs,'Examples/أمثلة',example,'quick')
-    b.setToolTip('Loft')
-    w.button(w.tabs,'AR  ·  EN/EN  ·  AR',w.language)
-    for label,k in [('ISO','iso'),('Top/علوي','top'),('Front/أمامي','front'),('Right/جانبي','right'),('Fit/احتواء','fit')]:
-        w.views.addWidget(tool(w,label,lambda k=k:w.v.view(k),True))
-    for label,fn in [('Grid/شبكة',w.v.gridToggle),('Dims/أبعاد',w.dimToggle),('Panels/لوحات',w.panels)]:
-        w.views.addWidget(tool(w,label,fn,True))
 
 def filter_tree(w):
     query=w.search.text().strip().casefold()

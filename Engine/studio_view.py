@@ -52,12 +52,12 @@ class Canvas(QVTKRenderWindowInteractor):
         wood_view.light_studio(self.r)
         self.GetRenderWindow().AddRenderer(self.r)
         self.GetRenderWindow().SetMultiSamples(4)
-        self.r.SetBackground(.072,.10,.14);self.r.SetBackground2(.155,.20,.245);self.r.GradientBackgroundOn()
+        self.r.SetBackground(1,1,1);self.r.SetBackground2(.84,.87,.92);self.r.GradientBackgroundOn()
         self.notes=Notes(self)
         self.cam=self.r.GetActiveCamera();self.cam.ParallelProjectionOn()
         self.panels={}
         self.navigation=None
-        self.items={};self.scene=[];self.preview=None;self.start=None;self.mode='';self.anchor=None;self.z=0;self.gridOn=True
+        self.items={};self.scene=[];self.preview=None;self.start=None;self.mode='';self.anchor=None;self.z=0;self.gridOn=False
         self.frame=None;self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.grid=strokes([[(i,-500,0),(i,500,0)] for i in range(-500,501,10)]+[[(-500,i,0),(500,i,0)] for i in range(-500,501,10)],(.5,.62,.73))
         self.grid.GetProperty().SetOpacity(.13);self.grid.GetProperty().SetLineWidth(1)

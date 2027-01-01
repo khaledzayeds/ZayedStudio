@@ -36,7 +36,8 @@ import sketch_picture as PIC
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
-style=UI.STYLE
+import classic_ui as Classic
+style=Classic.STYLE
 def row(parent):
     w=W.QFrame();w.setObjectName('bar')
     lay=W.QHBoxLayout(w);lay.setContentsMargins(6,4,6,4);lay.setSpacing(4)
@@ -83,8 +84,18 @@ class Studio(W.QMainWindow,ExportActions):
         lay=W.QVBoxLayout(center);lay.setContentsMargins(0,0,0,0);lay.setSpacing(0)
         top=row(lay);top.parentWidget().setObjectName('top')
         self.head=W.QHBoxLayout();self.tabs=W.QHBoxLayout()
-        top.addLayout(self.head);top.addStretch();top.addLayout(self.tabs);top.setSpacing(3)
-        self.head.setSpacing(2);self.tabs.setSpacing(2)
+        top.addLayout(self.head);top.setSpacing(3)
+        self.utility=row(lay);self.macros=row(lay)
+        for line in (self.utility,self.macros):
+            line.setContentsMargins(8,2,5,2)
+            line.parentWidget().setFixedHeight(31)
+        self.tabStrip=W.QScrollArea();self.tabStrip.setFixedHeight(24)
+        self.tabStrip.setWidgetResizable(True)
+        self.tabStrip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
+        self.tabStrip.setHorizontalScrollBarPolicy(Q.ScrollBarAlwaysOff)
+        tabs=W.QWidget();tabs.setLayout(self.tabs);self.tabs.setContentsMargins(0,0,0,0)
+        self.tabStrip.setWidget(tabs)
+        self.head.setSpacing(2);self.tabs.setSpacing(0)
         self.strip=W.QScrollArea();self.strip.setWidgetResizable(True)
         self.strip.setFixedHeight(85)
         self.strip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
@@ -92,22 +103,36 @@ class Studio(W.QMainWindow,ExportActions):
         commands=W.QFrame();commands.setObjectName('ribbon')
         self.strip.setWidget(commands);lay.addWidget(self.strip)
         self.actions=W.QHBoxLayout(commands);self.actions.setContentsMargins(4,3,4,3);self.actions.setSpacing(1)
+        self.tabRow=W.QWidget()
+        line=W.QHBoxLayout(self.tabRow);line.setSpacing(0);line.setContentsMargins(0,0,0,0)
+        line.addWidget(self.tabStrip,1)
+        for text,delta in [('‹',-290),('›',290)]:
+            btn=self.button(line,text,lambda d=delta:self.tabStrip.horizontalScrollBar().setValue(self.tabStrip.horizontalScrollBar().value()+d),'quick')
+            btn.setFixedSize(22,23)
+        lay.addWidget(self.tabRow)
         self.split=W.QSplitter()
-        lay.addWidget(self.split,1)
+        self.workspace=W.QWidget()
+        scene=W.QHBoxLayout(self.workspace);scene.setContentsMargins(0,0,0,0);scene.setSpacing(0)
+        self.leftRail=W.QVBoxLayout();self.rightRail=W.QVBoxLayout()
+        for rail in (self.leftRail,self.rightRail):
+            rail.setSpacing(0);rail.setContentsMargins(2,2,2,2)
+        scene.addLayout(self.leftRail);scene.addWidget(self.split,1);scene.addLayout(self.rightRail)
+        lay.addWidget(self.workspace,1)
         self.tools=W.QWidget();self.split.addWidget(self.tools)
         self.tools.setMinimumWidth(198);self.tools.setMaximumWidth(320)
-        side=W.QVBoxLayout(self.tools);side.setContentsMargins(9,9,9,9)
-        self.treeTitle=title('');side.addWidget(self.treeTitle)
+        side=W.QVBoxLayout(self.tools);side.setContentsMargins(4,19,4,1);side.setSpacing(1)
+        self.manager=row(side);self.manager.setContentsMargins(2,0,0,0);self.manager.setSpacing(1)
+        self.treeTitle=title('');side.addWidget(self.treeTitle);self.treeTitle.hide()
         self.tools.setObjectName('panel')
         self.tools.setAttribute(Q.WA_StyledBackground,True)
         self.treeTitle.setObjectName('heading')
         self.search=W.QLineEdit();self.search.setClearButtonEnabled(True)
-        self.search.addAction(UI.icon('Search'),W.QLineEdit.LeadingPosition)
+        self.search.addAction(Classic.icon('Search'),W.QLineEdit.LeadingPosition)
         self.search.textChanged.connect(lambda:UI.filter_tree(self))
         side.addWidget(self.search)
-        self.tree=W.QTreeWidget();self.tree.setHeaderHidden(True);self.tree.setIndentation(12)
-        self.tree.itemClicked.connect(lambda i,k:self.run(lambda:self.pick(i.data(0,Q.UserRole))))
-        self.tree.itemDoubleClicked.connect(lambda n,k:self.run(self.editSketch))
+        self.tree=W.QTreeWidget();self.tree.setHeaderHidden(True);self.tree.setIndentation(20);self.tree.setIconSize(C.QSize(21,21))
+        self.tree.itemClicked.connect(lambda i,k:self.run(lambda:Classic.select(self,i)))
+        self.tree.itemDoubleClicked.connect(lambda n,k:self.run(self.editSketch) if n.data(0,Q.UserRole) else None)
         self.tree.setContextMenuPolicy(Q.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.treeMenu)
         delete=G.QShortcut(G.QKeySequence('Delete'),self.tree)
@@ -119,7 +144,7 @@ class Studio(W.QMainWindow,ExportActions):
         mid=W.QVBoxLayout(pane);mid.setContentsMargins(0,0,0,0);mid.setSpacing(0)
         self.v=Canvas(pane);self.pencil=Pencil(self);self.grips=Handles(self);mid.addWidget(self.v,1)
         nav=W.QHBoxLayout();nav.setContentsMargins(0,0,0,4)
-        nav.addStretch();self.views=row(nav);nav.addStretch();mid.addLayout(nav)
+        nav.addStretch();self.views=row(nav);nav.addStretch();mid.insertLayout(0,nav);self.views.setContentsMargins(1,0,1,0);nav.setContentsMargins(0,0,0,0)
         self.v.profileSnap=lambda:self.pencil.snap
         self.v.numeric=Input(self)
         self.element=0
@@ -131,8 +156,11 @@ class Studio(W.QMainWindow,ExportActions):
         self.inspector.setMinimumWidth(216);self.inspector.setMaximumWidth(335)
         props=W.QWidget();self.inspector.setWidget(props);self.fields=W.QVBoxLayout(props)
         self.split.addWidget(self.inspector)
-        self.split.setHandleWidth(5)
-        self.split.setSizes([225,910,240]);self.split.setCollapsible(1,False)
+        self.split.setHandleWidth(1)
+        self.foot=row(lay);self.foot.setContentsMargins(0,0,0,0);self.foot.setSpacing(0)
+        self.foot.parentWidget().setFixedHeight(21)
+        self.units=W.QLabel();self.statusBar().addPermanentWidget(self.units)
+        self.split.setStretchFactor(1,1);self.tools.resize(230,500);self.inspector.resize(250,500);self.split.setSizes([230,855,250]);self.split.setCollapsible(1,False)
         self.shell()
         for k,fn in [('Ctrl+N',self.new),('Ctrl+O',self.open),('Ctrl+S',self.save),('Ctrl+Z',lambda:self.history(False)),('Ctrl+Y',lambda:self.history(True)),('F',lambda:self.v.view('fit')),('1',lambda:self.v.view('front')),('7',lambda:self.v.view('top')),('3',lambda:self.v.view('right'))]:
             G.QShortcut(G.QKeySequence(k),self).activated.connect(lambda fn=fn:self.run(fn))
@@ -153,13 +181,13 @@ class Studio(W.QMainWindow,ExportActions):
         w.setSuffix('°' if angle else '');w.setLayoutDirection(Q.LeftToRight);return w
     def shell(self):
         direction=Q.RightToLeft if self.ar else Q.LeftToRight
-        for l in (self.head,self.tabs,self.views,self.actions):
+        for l in (self.head,self.tabs,self.views,self.actions,self.manager,self.foot,self.utility,self.macros,self.leftRail,self.rightRail):
             clear(l);l.parentWidget().setLayoutDirection(direction)
         self.tools.setLayoutDirection(direction)
         self.inspector.setLayoutDirection(direction)
         self.split.setLayoutDirection(direction)
         self.strip.setLayoutDirection(direction)
-        UI.shell(self,lambda:self.load(ROOT/'Loft.FCStd',True))
+        Classic.shell(self,lambda:self.load(ROOT/'Loft.FCStd',True))
         self.ribbon(self.tab)
         self.statusBar().showMessage(self.t('Left to select · Middle drag to orbit · Shift + Middle to pan · Scroll to zoom · F to fit/الشمال للتحديد · اسحب بالبكرة للدوران · Shift مع البكرة للتحريك · لف البكرة للتقريب · F للاحتواء'))
     def dimToggle(self):
@@ -169,13 +197,13 @@ class Studio(W.QMainWindow,ExportActions):
         on=self.tools.isHidden()
         self.tools.setVisible(on);self.inspector.setVisible(on)
     def language(self):
-        self.ar=not self.ar;self.shell();self.updateMeta();self.populate()
+        self.ar=not self.ar;self.shell();self.refresh()
     def updateMeta(self):
         self.meta.setText('mm    •    '+self.t('Meshes/شبكات')+'  '+str(len(self.v.scene)))
     def ribbon(self,i):
         self.tab=i
         for j,b in enumerate(self.choices):b.setChecked(j==i)
-        clear(self.actions);self.buttons={}
+        self.tabStrip.ensureWidgetVisible(self.choices[i]);clear(self.actions);self.buttons={}
         def add(label,fn,hot=False):self.buttons[label.split('/')[0]]=UI.tool(self,label,fn)
         if i in (0,6) or (i==1 and not self.editing()):
             add(RU.TITLE,lambda:RU.open_panel(self))
@@ -196,6 +224,8 @@ class Studio(W.QMainWindow,ExportActions):
             self.planes.activated.connect(self.setPlane)
             self.planes.setEnabled(not self.editing())
             self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
+            add('Sketch/اسكتش',lambda:self.finishSketch() if self.editing() or self.pencil.active else self.planes.showPopup())
+            add('Normal/عمودي',self.normalTo)
             add('Relations/قيود',self.sketchMenu)
             add('Modify/تعديل',self.modifyMenu)
             add('Line/خط',lambda:self.pencil.start('Line'),True)
@@ -270,7 +300,24 @@ class Studio(W.QMainWindow,ExportActions):
         if i==5:
             add('Blender .blend/ملف Blender',self.blend,True)
             for ext in ('STEP','STL'):add(ext,lambda ext=ext:self.export(ext))
-        UI.arrange(self)
+        if i==0:
+            add('Curves/منحنيات',lambda:self.ribbon(2))
+            for k in ('Linear','Mirror'):add(PU.LABELS[k],lambda k=k:PU.open_editor(self,k))
+            add(BU2.LABELS['Intersect'],lambda:BU2.combine(self,'Intersect'))
+        if i==7:
+            for k,label in EU.LABELS.items():add(label,lambda k=k:EU.open_editor(self,k))
+        if i==8:
+            add('New sheet/صاج جديد',lambda:self.create(S.create))
+            add('Smart Joinery/تعشيق ذكي',lambda:joint_ui.open_editor(self,visible(self.d)))
+            add('Cut/قطع',lambda:self.solid(True))
+            add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
+            add('Flatten/فرد',lambda:self.bend(True))
+            self.buttons['New sheet'].setToolTip(self.t('New parametric sheet example/إنشاء نموذج صاج بارامتري جديد'))
+        if i==14:
+            import assembly_review
+            add('Interference/التداخل',lambda:assembly_review.show(self))
+        if i==17:add('Loft/لوفت',lambda:self.load(ROOT/'Loft.FCStd',True))
+        Classic.arrange(self)
     def confirm(self):
         if not self.dirty:return True
         b=W.QMessageBox
@@ -348,17 +395,18 @@ class Studio(W.QMainWindow,ExportActions):
         owners.update({o.Name:o.JointSource.Name for o in objects if getattr(o,'JointSource',None)})
         self.v.rebuild(visible(self.d),fit,self.activity.step)
         self.tree.clear();self.nodes={}
+        root=Classic.references(self)
         for o in objects:
-            parent=self.nodes.get(owners.get(o.Name),self.tree)
+            parent=self.nodes.get(owners.get(o.Name),root)
             n=W.QTreeWidgetItem(parent,[o.Label])
             if CM.fixed(o):n.setText(0,'(f) '+o.Label)
             if parent!=self.tree:parent.setExpanded(True)
             if o.TypeId==M.SK:
                 state=E.state(o)
                 n.setText(0,{'fixed':'✓  ','free':'○  ','error':'!  '}[state]+o.Label)
-                n.setForeground(0,G.QBrush(G.QColor(E.COLORS[state])))
+                n.setForeground(0,G.QBrush(G.QColor({'fixed':'#126943','free':'#135ea7','error':'#be2525'}[state])))
             key='Sketch' if o.TypeId==M.SK else 'Extrude' if o.TypeId==M.PAD else 'Cut' if o.TypeId==M.CUT else o.Name.rstrip('0123456789')
-            n.setIcon(0,UI.icon(key))
+            n.setIcon(0,Classic.icon(key))
             n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
         UI.filter_tree(self)
         if not self.item() and objects:self.current=objects[-1].Name
@@ -411,6 +459,7 @@ class Studio(W.QMainWindow,ExportActions):
         else:self.v.draw()
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
         else:self.tree.clearSelection()
+        self.inspector.setVisible(bool(s) and not self.tools.isHidden())
         self.populate()
     def populate(self):
         f=self.fields;clear(f)
@@ -790,7 +839,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.changed(s)
     def treeMenu(self,pos):
         n=self.tree.itemAt(pos)
-        if not n:return
+        if not n or not n.data(0,Q.UserRole):return
         self.pick(n.data(0,Q.UserRole))
         menu=W.QMenu(self.tree)
         if self.item().TypeId==M.SK:menu.addAction(self.t('Edit sketch/تعديل الاسكتش'),self.editSketch)
@@ -799,7 +848,7 @@ class Studio(W.QMainWindow,ExportActions):
         menu.deleteLater()
     def deleteFeature(self):
         n=self.tree.currentItem()
-        if not n:return
+        if not n or not n.data(0,Q.UserRole):return
         o=self.d.getObject(n.data(0,Q.UserRole))
         if SJ.ours(o):o=SJ.master(o)
         def supported(f):
@@ -821,6 +870,18 @@ class Studio(W.QMainWindow,ExportActions):
         FD.remove(items)
         self.current=self.editName=''
         self.changed()
+    def normalTo(self):
+        if self.face:
+            obj,key=self.face
+            frame=O.frame(self.d.getObject(obj).Shape.getElement(key))
+        elif self.item() and self.item().TypeId==M.SK:
+            frame=self.item().Placement
+        else:frame=M.plane_frame(self.plane or 'XY')
+        n=frame.Rotation.multVec(A.Vector(0,0,1))
+        self.v.cam.SetFocalPoint(*frame.Base)
+        self.v.cam.SetPosition(*(frame.Base+n*100))
+        self.v.cam.SetViewUp(*frame.Rotation.multVec(A.Vector(0,1,0)))
+        self.v.view('fit')
     def setPlane(self,index):
         self.plane=['','XY','XZ','YZ'][index]
         if self.plane:
@@ -966,11 +1027,9 @@ def main(test=False):
     C.QTimer.singleShot(0,maximize)
     def start():
         try:
-            try:w.load(ROOT/'Loft.FCStd',True)
-            except Exception:
-                traceback.print_exc()
-                w.new()
-                w.statusBar().showMessage(w.t('Sample unavailable. New part opened/تعذر تحميل المثال. تم فتح بارت جديد'),10000)
+            w.new()
+            w.ribbon(0)
+            w.v.view('iso')
             w.setEnabled(True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)
             if test:

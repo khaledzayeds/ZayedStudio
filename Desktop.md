@@ -1,4 +1,12 @@
-# Zayed Studio · Desktop 0.48
+# Zayed Studio · Desktop 0.49
+
+## Classic workspace
+
+The desktop starts with a blank part on Features. Pick Front Plane, Top Plane or Right Plane in the tree to enter Sketch. Draw with the icons next to Smart Dimension. Choose Finish in the narrow toolbar above the ribbon, then Extruded Boss/Base. Select a flat face, draw another profile, finish and choose Extruded Cut. Use Search Commands to find an English label. Extra commands remain in the narrow row and the Assembly, Zayed Laser, Curves and Export tabs.
+
+A red dot means unavailable or partial. Hover for details. Tab and Slot opens Smart Joinery. Base Flange/Tab starts the existing parametric sheet example. The full sheet-metal workflow is incomplete.
+
+The optional ClassicLocal directory holds the owner's local reference images for toolbar glyphs. Without them Studio uses its built-in line icons. Reference images and review screenshots are excluded from the source backup.
 
 ## Moving connected parts
 

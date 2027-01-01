@@ -150,6 +150,17 @@ class Notes:
         w,h=self.v.GetRenderWindow().GetSize()
         if self.v.mode or min(w,h)<210:return
         mat=self.v.cam.GetViewTransformMatrix()
+        # Camera-relative axis marker stays clear of selectable geometry.
+        for axis,rgb in enumerate(((.82,.09,.08),(.03,.51,.14),(.07,.22,.83))):
+            u,v=mat.GetElement(0,axis),mat.GetElement(1,axis)
+            if abs(u)+abs(v)<.08:continue
+            x,y=43+28*u,54+28*v
+            self.poly([[(43,54),(x,y)],[(x-5*u+2*v,y-5*v-2*u),(x,y),(x-5*u-2*v,y-5*v+2*u)]],rgb,1.8)
+            text=vtkTextActor();text.SetInput('XYZ'[axis])
+            text.GetTextProperty().SetFontSize(10)
+            text.GetTextProperty().SetColor(*rgb)
+            text.SetDisplayPosition(round(x+7*u-3),round(y+7*v-4))
+            text.PickableOff();self.actors.append(text);self.v.r.AddViewProp(text)
         def project(pt):
             u,v=[sum(mat.GetElement(i,j)*pt[j] for j in range(3)) for i in range(2)]
             return (w-62+23*u,h-60+23*v)
