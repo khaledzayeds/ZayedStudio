@@ -55,6 +55,8 @@ class Canvas(QVTKRenderWindowInteractor):
         self.r.SetBackground(.072,.10,.14);self.r.SetBackground2(.155,.20,.245);self.r.GradientBackgroundOn()
         self.notes=Notes(self)
         self.cam=self.r.GetActiveCamera();self.cam.ParallelProjectionOn()
+        self.panels={}
+        self.navigation=None
         self.items={};self.scene=[];self.preview=None;self.start=None;self.mode='';self.anchor=None;self.z=0;self.gridOn=True
         self.frame=None;self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.grid=strokes([[(i,-500,0),(i,500,0)] for i in range(-500,501,10)]+[[(-500,i,0),(500,i,0)] for i in range(-500,501,10)],(.5,.62,.73))
@@ -73,6 +75,7 @@ class Canvas(QVTKRenderWindowInteractor):
         import zayed_forms as F
         previous=getattr(self,'formMeshes',{})
         self.formMeshes={}
+        self.panels={}
         self.notes.set()
         self.cancel(redraw=False);self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.r.RemoveAllViewProps();self.items={};self.scene=[]
@@ -101,6 +104,15 @@ class Canvas(QVTKRenderWindowInteractor):
             if hasattr(o,'Assembly') and o.Name.startswith('Board'):
                 tint=[(.94,.64,.35),(.63,.36,.21),(.99,.81,.51),(.81,.47,.26)][int(o.Name[5:] or 0)%4]
             cached=vector_display.cached(o) if profile else None
+            if profile and not profile.VectorFace and not o.VectorCut:
+                import panel_review
+                try:
+                    spec=panel_review.panel(o)
+                    if spec:
+                        cached=cached or vector_display.mesh(*spec)
+                        self.panels[o.Name]=(s,spec,cached)
+                except (ValueError,RuntimeError,AttributeError):
+                    cached=None
             # Only Studio forms replace their whole TopoShape on every edit.
             # Cache one frame of mesh data, never mutable selection actors.
             reuse=F.ours(o) and not (board or panel or profile)
@@ -250,13 +262,27 @@ class Canvas(QVTKRenderWindowInteractor):
                 ratio=round(r*2)/(2*r)
                 return a+(x-a)*ratio,b+(y-b)*ratio
         return precise(x),precise(y)
-    def highlightFace(self,face=None):
+    def highlightFace(self,face=None,panel=None):
         if self.highlight:self.r.RemoveActor(self.highlight)
         self.highlight=None
         if face is not None:
-            n=face.normalAt(0,0)
-            pts,tri=face.tessellate(.1)
-            self.highlight=actor([tuple(p+n*.015) for p in pts],tri,(1,.63,.15))
+            cached=getattr(self,'lastHighlight',None)
+            if cached and cached[0].isEqual(face):
+                self.highlight=cached[1]
+            else:
+                n=face.normalAt(0,0)
+                if panel:
+                    _,(_,frame,h),(points,cells)=panel
+                    import FreeCAD as A
+                    top=n.dot(frame.Rotation.multVec(A.Vector(0,0,h)))>0
+                    count=len(points)//2
+                    tri=[c for c in cells if (min(c)>=count if top else max(c)<count)]
+                    self.highlight=actor(points,tri,(1,.63,.15))
+                    self.highlight.SetPosition(*tuple(n*.015))
+                else:
+                    pts,tri=face.tessellate(.1)
+                    self.highlight=actor([tuple(p+n*.015) for p in pts],tri,(1,.63,.15))
+                self.lastHighlight=face,self.highlight
             self.highlight.PickableOff();self.r.AddActor(self.highlight)
         self.draw()
     def showResult(self,shape=None,hide=()):
@@ -284,6 +310,7 @@ class Canvas(QVTKRenderWindowInteractor):
         else:self.view('top')
         self.mode=mode;self.setCursor(Q.CrossCursor);self.setFocus();self.draw()
     def cancel(self,redraw=True):
+        self.navigation=None
         if hasattr(self,'numeric'):self.numeric.reset()
         self.awaiting=False
         for a in getattr(self,'bodyHidden',[]):a.VisibilityOn()
@@ -299,6 +326,11 @@ class Canvas(QVTKRenderWindowInteractor):
         if redraw:self.draw()
     def mousePressEvent(self,e):
         self.setFocus();p=e.position()
+        if e.button()==Q.MiddleButton or (e.button()==Q.RightButton and not self.mode):
+            pan=bool(self.mode or e.button()==Q.RightButton or e.modifiers() & Q.ShiftModifier)
+            self.navigation=e.button(),pan,p
+            return
+        if self.navigation:return
         if not self.mode and e.button()==Q.LeftButton and self.notes.orient(p):return
         if self.mode and e.button()==Q.RightButton:self.cancel();return
         if self.anchor and self.awaiting and e.button()==Q.LeftButton:
@@ -310,6 +342,16 @@ class Canvas(QVTKRenderWindowInteractor):
         if self.mode and e.button()==Q.LeftButton:self.anchor=self.point(p)
     def mouseMoveEvent(self,e):
         p=e.position()
+        if self.navigation:
+            button,pan,last=self.navigation
+            if pan:self.translate(self.world(last),self.world(p))
+            else:
+                self.cam.Azimuth((last.x()-p.x())*.42)
+                self.cam.Elevation((p.y()-last.y())*.42)
+                self.cam.OrthogonalizeViewUp()
+            self.navigation=button,pan,p
+            self.draw()
+            return
         if self.mode:
             x,y=self.point(p)
             self.cursorInfo.emit('U %.3f    V %.3f mm'%(x,y))
@@ -329,12 +371,11 @@ class Canvas(QVTKRenderWindowInteractor):
                 import FreeCAD as A
                 pts=[tuple(self.frame.multVec(A.Vector(i,j,.05))) for i,j,k in pts]
             self.preview=strokes([pts],(1,.79,.12));self.r.AddActor(self.preview)
-        elif e.buttons() & Q.RightButton or e.modifiers() & Q.ShiftModifier:
-            self.translate(self.world(self.last),self.world(p))
-        elif not self.mode:
-            self.cam.Azimuth((self.last.x()-p.x())*.42);self.cam.Elevation((p.y()-self.last.y())*.42);self.cam.OrthogonalizeViewUp()
-        self.last=p;self.draw()
+            self.draw()
     def mouseReleaseEvent(self,e):
+        if e.button()!=Q.LeftButton:
+            if self.navigation and e.button()==self.navigation[0]:self.navigation=None
+            return
         if self.start is None:return
         if self.anchor:
             a=self.anchor;b=self.point(e.position());mode=self.mode

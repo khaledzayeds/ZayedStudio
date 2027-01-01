@@ -23,7 +23,7 @@ class Panel(W.QWidget):
         self.timer.timeout.connect(self.preview)
         self.escape=G.QShortcut(G.QKeySequence('Esc'),self)
         self.escape.activated.connect(self.reject)
-        self.hint=w.t('Click a value on the model to edit  ·  Drag to orbit  ·  Esc to cancel/اضغط على المقاس للتعديل  •  اسحب للدوران  •  Esc للإلغاء')
+        self.hint=w.t('Click a value on the model to edit  ·  Middle drag to orbit  ·  Esc to cancel/اضغط على المقاس للتعديل  •  اسحب بالبكرة للدوران  •  Esc للإلغاء')
 
     def actions(self,layout,accept):
         row=W.QHBoxLayout()

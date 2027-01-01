@@ -375,6 +375,10 @@ class Pencil(C.QObject):
     def eventFilter(self,obj,e):
         if not self.active:return False
         t=e.type();E=C.QEvent
+        if t==E.MouseButtonPress and e.button()==Q.MiddleButton:
+            self.w.v.navigation=Q.MiddleButton,True,e.position()
+            return True
+        if self.w.v.navigation and t in (E.MouseMove,E.MouseButtonRelease):return False
         if t==E.MouseMove:
             if self.tool in EDIT:self.hover(e.position())
             else:self.update(e.position())

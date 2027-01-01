@@ -158,7 +158,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.strip.setLayoutDirection(direction)
         UI.shell(self,lambda:self.load(ROOT/'Loft.FCStd',True))
         self.ribbon(self.tab)
-        self.statusBar().showMessage(self.t('Drag to orbit   •   Right drag to pan   •   Wheel to zoom   •   F to fit   •   mm/اسحب للدوران   •   اسحب باليمين للتحريك   •   العجلة للتقريب   •   F للاحتواء   •   مم'))
+        self.statusBar().showMessage(self.t('Left to select · Middle drag to orbit · Shift + Middle to pan · Scroll to zoom · F to fit/الشمال للتحديد · اسحب بالبكرة للدوران · Shift مع البكرة للتحريك · لف البكرة للتقريب · F للاحتواء'))
     def dimToggle(self):
         self.v.notes.enabled=not self.v.notes.enabled
         self.v.draw()
@@ -239,6 +239,7 @@ class Studio(W.QMainWindow,ExportActions):
             for op,label in BU2.LABELS.items():add(label,lambda k=op:BU2.combine(self,k))
             add('STEP',lambda:self.export('STEP'))
         if i==6:
+            import assembly_review
             import joint_preview
             import panel_import_ui
             add('Panels from drawing/ألواح من رسم',lambda:panel_import_ui.show(self))
@@ -253,11 +254,12 @@ class Studio(W.QMainWindow,ExportActions):
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
             add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
             add('Add panel/إضافة لوح',lambda:JU.edit(self))
-            add('Explode/تفكيك',lambda:JU.explode(self,True))
-            add('Assemble/تركيب',lambda:JU.explode(self,False))
+            add('Interference/التداخل',lambda:assembly_review.show(self))
+            add('Explode/تفكيك',lambda:JU.explode(self,True) if self.d.getObject('AssemblyData') else assembly_review.show(self,True))
+            if self.d.getObject('AssemblyData'):add('Assemble/تركيب',lambda:JU.explode(self,False))
             add('STEP',lambda:self.export('STEP'))
         if i in (4,5,6):add('DXF',self.dxf)
-        if i in (4,5):
+        if i in (4,5,6):
             import flat_ui
             add('Prepare for laser/تجهيز الليزر',lambda:flat_ui.show(self))
         if i==5:
@@ -357,31 +359,35 @@ class Studio(W.QMainWindow,ExportActions):
     def chooseFace(self,name,point):
         if getattr(self,'edgeEditor',None):return self.edgeEditor.pick(name,point)
         if self.editing() and not name:return
-        self.pick(name)
-        o=self.item()
+        o=self.d.getObject(name) if name else None
         if FM.ours(o):
+            self.pick(name)
             self.ribbon(6)
             return
-        if not o or not (o.TypeId in M.SOLIDS or M.boolean(o) or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
-        try:sub=O.nearest(o,point)
+        panel=self.v.panels.get(name)
+        if panel and (not o or not panel[0].isEqual(o.Shape)):panel=None
+        if not panel and (not o or not (o.TypeId in M.SOLIDS or M.boolean(o) or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids):
+            return self.pick(name)
+        if not hasattr(self,'faceIndex'):self.faceIndex=O.FaceIndex()
+        self.faceIndex.prism=panel[1] if panel else None
+        try:sub=O.nearest(o,point,self.faceIndex)
         except ValueError as e:
+            self.pick(name)
             self.statusBar().showMessage(str(e),5000);return
+        self.pick(name,sub,panel if self.faceIndex.hit is not None else None)
         self.plane=''
-        self.face=(o.Name,sub)
-        self.v.highlightFace(o.Shape.getElement(sub))
         self.statusBar().showMessage(o.Label+'  •  '+sub+'   '+self.t('Draw a rectangle or circle/ارسم مستطيل أو دائرة'))
-        self.ribbon(1)
-        self.populate()
+        if self.tab!=1:self.ribbon(1)
     def activeBody(self):
         body=self.d.getObject(self.bodyName) if self.bodyName else None
         if body and body.TypeId==M.BODY:return body
         bodies=M.bodies(self.d)
         return bodies[0] if len(bodies)==1 else None
-    def pick(self,name):
+    def pick(self,name,sub=None,panel=None):
         if name!=self.current:self.element=0
         self.face=None;self.pending=None
         if self.v.mode:self.v.cancel()
-        if self.v.highlight:self.v.highlightFace()
+        if self.v.highlight and not sub:self.v.highlightFace()
         if name!=self.editName:self.editName=''
         self.current=name or ''
         s=self.item()
@@ -389,7 +395,11 @@ class Studio(W.QMainWindow,ExportActions):
         if body:self.bodyName=body.Name
         self.v.notes.set(s if s and s.TypeId==M.SK else None)
         PIC.display(self.v,self.editing())
-        self.v.draw()
+        if sub:
+            self.face=(name,sub)
+            face=self.faceIndex.hit if panel else s.Shape.getElement(sub)
+            self.v.highlightFace(face,panel)
+        else:self.v.draw()
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
         else:self.tree.clearSelection()
         self.populate()
@@ -536,17 +546,23 @@ class Studio(W.QMainWindow,ExportActions):
             self.button(f,'Apply/تطبيق',self.changeBox,'action')
         import vector_display
         cached=vector_display.current(o) if VS.feature(o) else None
-        if cached:
-            p,_,h=cached.prism
+        panel=self.v.panels.get(o.Name)
+        if cached or (panel and panel[0].isEqual(o.Shape)):
+            p,_,h=cached.prism if cached else panel[1]
             f.addWidget(title('%.2f mm²'%(2*p.area+abs(h)*p.length)))
             f.addWidget(title('%.2f mm³'%(p.area*abs(h))))
         elif hasattr(o,'Shape') and not o.Shape.isNull():
-            f.addWidget(title('%.2f mm²'%o.Shape.Area))
-            solids=o.Shape.Solids
-            if solids:
-                # Integrate each curved solid around its own reference point.
-                volume=sum(s.Volume for s in solids) if BP.ours(o) else o.Shape.Volume
-                f.addWidget(title('%.2f mm³'%volume))
+            shape=o.Shape
+            stats=getattr(self,'vectorStats',None) if VS.feature(o) else None
+            if stats and stats[0].isEqual(shape):
+                _,area,volume=stats
+            else:
+                area=shape.Area
+                solids=shape.Solids
+                volume=(sum(s.Volume for s in solids) if BP.ours(o) else shape.Volume) if solids else None
+                if VS.feature(o):self.vectorStats=shape,area,volume
+            f.addWidget(title('%.2f mm²'%area))
+            if volume is not None:f.addWidget(title('%.2f mm³'%volume))
         f.addStretch()
     def board(self):
         if len(M.bodies(self.d))>1:raise ValueError(self.t("Wood Base needs a single body/لوح الخشب يحتاج جسم واحد"))

@@ -92,7 +92,7 @@ def decorated(obj,t,kerf,result=None,delta=None):
             raise ValueError('Check stock, through slots and engraving overlap • راجع السمك وعمق التعشيق وتداخل النقش · '+result.Label) from e
     return profile(shape.Solids[0],obj.Label,t,kerf,frame,marks)
 
-def vector_plate(obj,t,kerf):
+def vector_plate(obj,t,kerf,extra=()):
     """The panel sketch is already in manufacturing coordinates."""
     import vector_panels as panels
     s=obj.VectorProfile
@@ -111,16 +111,21 @@ def vector_plate(obj,t,kerf):
     x,y,u,v=poly.bounds
     def local(points):return [(a-x,b-y) for a,b in points]
     loops=[local(r.coords[:-1]) for r in (*poly.interiors,poly.exterior)]
-    marks=[local(m) for m in panels.scores(data)]
+    marks=[local(m) for m in (*panels.scores(data),*extra)]
     return obj.Label,flat_layout.Contours(loops,marks),u-x,v-y
 
 def extract(objects,thickness,kerf=0.):
     import artwork
     import vector_panels
     if kerf<0:raise ValueError('Negative kerf')
+    from panel_review import detached
+    objects=list(objects)
+    scores,owners=detached(objects)
     parts=[]
     for obj in objects:
         if 'Invalid' in obj.State:raise ValueError(obj.Label)
+        if obj.Name in owners:continue
+        extra=scores.get(obj.Name,())
         # Rigid placement alone does not alter manufacturing coordinates.
         obj=part_refs.original(obj)
         source,delta,joints=part_refs.trace(obj)
@@ -133,8 +138,8 @@ def extract(objects,thickness,kerf=0.):
         if artwork.ours(obj):
             parts.append(decorated(obj,thickness,kerf))
             continue
-        if vector_panels.V.feature(obj) and hasattr(obj.VectorProfile,'PlaneOffset'):
-            parts.append(vector_plate(obj,thickness,kerf))
+        if vector_panels.V.feature(obj) and (extra or hasattr(obj.VectorProfile,'PlaneOffset')):
+            parts.append(vector_plate(obj,thickness,kerf,extra))
             continue
         solids=obj.Shape.Solids
         for i,solid in enumerate(solids):

@@ -128,7 +128,7 @@ class Editor(Panel):
         self.input.draw()
         if not self.selected:
             if self.faces:self.info.setText(self.w.t('Select faces to remove/اختار الأوجه المفتوحة' if self.kind=='Shell' else 'Pick side faces to tilt/اختار الأوجه اللي هتميل'))
-            else:self.info.setText(self.w.t('Choose an edge on the model. Drag to orbit./اختار حافة من المجسم. اسحب للدوران.'))
+            else:self.info.setText(self.w.t('Choose an edge on the model. Middle drag to orbit./اختار حافة من المجسم. اسحب بالبكرة للدوران.'))
             return
         try:
             trial=(F if self.faces else E).preview(*self.args())

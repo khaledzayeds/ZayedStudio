@@ -417,7 +417,9 @@ def properties(w,o):
         import panel_import_ui
         w.button(f,'Place panel/موضع اللوح',lambda:panel_import_ui.show(w,s))
     if V.feature(o):
-        f.addWidget(W.QLabel(w.t('Solids/أجسام')+'   × '+str(len(o.Shape.Solids))))
+        panel=w.v.panels.get(o.Name)
+        count=1 if panel and panel[0].isEqual(o.Shape) else len(o.Shape.Solids)
+        f.addWidget(W.QLabel(w.t('Solids/أجسام')+'   × '+str(count)))
         w.button(f,'Edit operation/تعديل العملية',lambda:solid(w,s,o.VectorCut,o))
     elif not any(V.feature(x) for x in s.InList):
         w.button(f,'Extrude/بثق',lambda:w.solid(False))

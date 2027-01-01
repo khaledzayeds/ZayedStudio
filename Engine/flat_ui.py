@@ -36,6 +36,9 @@ class Layout(W.QDialog):
         self.view=W.QGraphicsView(self.scene)
         self.view.setRenderHint(G.QPainter.Antialiasing)
         self.view.setMinimumSize(480,260)
+        self.parts=W.QComboBox()
+        self.parts.currentIndexChanged.connect(self.focusPart)
+        lay.addWidget(self.parts)
         lay.addWidget(self.view,1)
         self.info=W.QLabel()
         lay.addWidget(self.info)
@@ -50,10 +53,20 @@ class Layout(W.QDialog):
         self.invalidate()
 
     def invalidate(self):
+        self.parts.clear()
+        self.parts.setEnabled(False)
         self.scene.clear()
         self.placed=[]
         for b in self.outputs:b.setEnabled(False)
         self.info.setText(self.w.t('Flat plates · Artwork engraving in blue · Kerf affects cuts only/ألواح مسطحة · نقش الزخرفة بالأزرق · التعويض للقص فقط'))
+
+    def focusPart(self,index):
+        if index<0:return
+        if index==0:rect=self.scene.sceneRect()
+        else:
+            a,b,x,y=self.placed[index-1][2]
+            rect=C.QRectF(a,self.scene.height()-y,x-a,y-b).adjusted(-2,-2,2,2)
+        self.view.fitInView(rect,C.Qt.KeepAspectRatio)
 
     def arrange(self):
         self.invalidate()
@@ -84,7 +97,10 @@ class Layout(W.QDialog):
                     overlay=self.scene.addPath(marks,pen)
                     overlay.setTransform(item.transform())
                     overlay.setToolTip(name+' · ENGRAVE')
-            self.view.fitInView(self.scene.sceneRect(),C.Qt.KeepAspectRatio)
+            self.parts.addItem(self.w.t('Full sheet/اللوح بالكامل'))
+            for i,(name,loops,(x,y,a,b)) in enumerate(self.placed,1):
+                self.parts.addItem(f'{i:02} · {name}   {a-x:.2f} × {b-y:.2f} mm    CUT {len(loops)}    ENGRAVE {len(loops.marks)}')
+            self.parts.setEnabled(True)
             self.info.setText(self.w.t('Parts/قطع')+f'  {len(self.placed)}   ·   '+self.w.t('Contours/مسارات')+
                               f'  CUT {sum(len(p[1]) for p in self.placed)}   ·   ENGRAVE {sum(len(p[1].marks) for p in self.placed)}   ·   '+self.w.t('Kerf/عرض القطع')+f' {key[1]:g} mm')
             for b in self.outputs:b.setEnabled(True)
@@ -92,6 +108,7 @@ class Layout(W.QDialog):
             self.info.setText(str(exc))
 
     def export(self,ext):
+        if not self.placed or not self.parts.isEnabled():return
         filename=self.w.output(ext)
         if filename:
             L.write(filename,self.placed,*[f.value() for f in self.values[:2]])

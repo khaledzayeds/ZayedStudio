@@ -4,9 +4,53 @@ import model as M
 V=App.Vector
 def linked(o):
     return isinstance(getattr(o,'Proxy',None),Linked)
-def nearest(o,point):
-    vertex=Part.Vertex(V(*point))
-    dist,index,face=min((face.distToShape(vertex)[0],i,face) for i,face in enumerate(o.Shape.Faces,1))
+class FaceIndex:
+    """Keep only the last picked solid. A placement change invalidates the boxes."""
+    shape=None
+    prism=None
+    capShape=None
+    hit=None
+    def cap(self,shape,point):
+        self.hit=None
+        if not self.prism:return
+        from shapely.geometry import Point
+        poly,frame,h=self.prism
+        p=frame.inverse().multVec(point)
+        if min(abs(p.z),abs(p.z-h))>.002 or not poly.contains(Point(p.x,p.y)):return
+        # Extrusion normally appends both caps. Verify their actual planes,
+        # with a full CAD fallback for split/reordered or ambiguous faces.
+        if poly.boundary.distance(Point(p.x,p.y))<=.002:return
+        normal=frame.Rotation.multVec(V(0,0,1))
+        if self.capShape is None or not self.capShape.isEqual(shape):
+            self.caps=[]
+            count=2+sum(len(r.coords)-1 for r in (poly.exterior,*poly.interiors))
+            for i in (count,count-1):
+                key='Face'+str(i)
+                try:f=shape.getElement(key)
+                except Exception:break
+                if isinstance(f.Surface,Part.Plane) and abs(f.normalAt(0,0).dot(normal))>.99999999:
+                    self.caps.append((key,f,f.valueAt(0,0)))
+            self.capShape=shape
+        for key,f,origin in self.caps:
+            if abs((point-origin).dot(normal))<=.002:
+                self.hit=f
+                return key
+    def candidates(self,shape,point):
+        if self.shape is None or not self.shape.isEqual(shape):
+            self.rows=[(face.BoundBox,i,face) for i,face in enumerate(shape.Faces,1)]
+            self.shape=shape
+        x,y,z=point
+        r=.00201
+        box=App.BoundBox(x-r,y-r,z-r,x+r,y+r,z+r)
+        return ((i,face) for bounds,i,face in self.rows if bounds.intersect(box))
+
+def nearest(o,point,indexer=None):
+    p=V(*point)
+    if indexer and (key:=indexer.cap(o.Shape,p)):return key
+    vertex=Part.Vertex(p)
+    candidates=(indexer or FaceIndex()).candidates(o.Shape,p)
+    dist,index,face=min(((face.distToShape(vertex)[0],i,face) for i,face in candidates),
+                        default=(float('inf'),0,None))
     if dist>.002 or not isinstance(face.Surface,Part.Plane):
         raise ValueError('Select a planar face • اختار سطح مستوٍ')
     return 'Face'+str(index)
