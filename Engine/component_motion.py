@@ -92,17 +92,21 @@ def link(base,src):
     can_link(base,src)
     d=src.Document
     with M.transaction(d,'Rigid link',src):
-        o=d.addObject('Part::FeaturePython','RigidLink')
-        for kind,key in [('Link','MoveSource'),('Link','FollowBase'),('Placement','Anchor')]:
-            o.addProperty('App::Property'+kind,key,'Assembly')
-        o.Label='Rigid · '+src.Label
-        o.MoveSource=src
-        o.FollowBase=base
-        o.Anchor=base.Shape.Placement
-        o.Proxy=Follower()
-        redirect(src,o)
-        d.recompute()
-        check(o)
+        return _follow(base,src)
+
+def _follow(base,src):
+    d=src.Document
+    o=d.addObject('Part::FeaturePython','RigidLink')
+    for kind,key in [('Link','MoveSource'),('Link','FollowBase'),('Placement','Anchor')]:
+        o.addProperty('App::Property'+kind,key,'Assembly')
+    o.Label='Rigid · '+src.Label
+    o.MoveSource=src
+    o.FollowBase=base
+    o.Anchor=base.Shape.Placement
+    o.Proxy=Follower()
+    redirect(src,o)
+    d.recompute()
+    check(o)
     return o
 
 def validate(o):
@@ -119,18 +123,42 @@ def apply(o,params):
     validate(o)
     d=o.Document
     with M.transaction(d,'Move component',o):
-        if not ours(o):
-            src=o
-            o=d.addObject('Part::FeaturePython','ComponentMove')
-            o.addProperty('App::PropertyLink','MoveSource','Assembly')
-            for k in ('Translation','RotationXYZ'):
-                o.addProperty('App::PropertyVector',k,'Assembly')
-            o.MoveSource=src
-            o.Label='Move · '+src.Label
-            o.Proxy=Motion()
-            redirect(src,o)
-        o.Translation=V(*params[:3])
-        o.RotationXYZ=V(*params[3:])
-        d.recompute()
-        check(o)
+        return _place(o,params)
+
+def _place(o,params):
+    d=o.Document
+    if not ours(o):
+        src=o
+        o=d.addObject('Part::FeaturePython','ComponentMove')
+        o.addProperty('App::PropertyLink','MoveSource','Assembly')
+        for k in ('Translation','RotationXYZ'):
+            o.addProperty('App::PropertyVector',k,'Assembly')
+        o.MoveSource=src
+        o.Label='Move · '+src.Label
+        o.Proxy=Motion()
+        redirect(src,o)
+    o.Translation=V(*params[:3])
+    o.RotationXYZ=V(*params[3:])
+    d.recompute()
+    check(o)
     return o
+
+def send(bodies,rigid=False):
+    """Create component placements, retaining the source body and its history."""
+    import body_ops
+    if not bodies:raise ValueError('Select a body')
+    d=bodies[0].Document
+    available=body_ops.available(d)
+    if len(set(b.Name for b in bodies))!=len(bodies):raise ValueError('Duplicate body')
+    for b in bodies:
+        if b.Document!=d or b.TypeId!=M.BODY or b not in available or not b.Tip:
+            raise ValueError('Choose independent bodies')
+        validate(b)
+        validate(b.Tip)
+    with M.transaction(d,'Send to Assembly'):
+        result=[]
+        for b in bodies:
+            obj=_follow(result[0],b) if rigid and result else _place(b,[0.]*6)
+            obj.Label=('Rigid · ' if parent(obj) else 'Component · ')+b.Label
+            result.append(obj)
+    return result

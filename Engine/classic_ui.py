@@ -223,7 +223,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Filter tree/تصفية الشجرة'))
     logo=W.QLabel('Z   Zayed Studio')
     logo.setStyleSheet('font:bold 17px Segoe UI;color:#43e1c2;padding:0 9px')
-    logo.setToolTip('Zayed Studio 0.53')
+    logo.setToolTip('Zayed Studio 0.54')
     w.head.addWidget(logo)
     menu=W.QMenuBar();menu.setNativeMenuBar(False);menu.setFixedWidth(264)
     for label,items in [
@@ -251,8 +251,9 @@ def shell(w,example):
         b.setIcon(UI.icon(key));b.setIconSize(C.QSize(21,21))
         b.setCheckable(True);b.setFixedHeight(34);w.spaces.append(b)
     w.utility.addStretch()
-    w.send=[w.button(w.utility,'Send to Assembly/إرسال للتجميع',lambda:w.ribbon(6))]
-    w.send[0].setToolTip(w.t('Open Assembly in this document/افتح التجميع في نفس الملف'))
+    import send_ui
+    w.send=[w.button(w.utility,send_ui.TITLE,lambda:send_ui.open_panel(w))]
+    w.send[0].setToolTip(w.t('Link bodies in this document/ربط الأجسام بالتجميع داخل نفس الملف'))
     b=placeholder(w,w.t('Send to Slicing/إرسال للشرائح'))
     b.setText(w.t('Send to Slicing/إرسال للشرائح'));b.setIcon(icon('Reference',missing=True))
     b.setToolButtonStyle(Q.ToolButtonTextBesideIcon)

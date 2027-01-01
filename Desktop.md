@@ -1,4 +1,10 @@
-# Zayed Studio · Desktop 0.53
+# Zayed Studio · Desktop 0.54
+
+## Send to Assembly
+
+Finish sketching. In Design choose Send to Assembly and check independent, extruded bodies in the left panel. Click a visible solid to toggle it, or use the list for overlapping bodies. Separate components gives each checked body its own placement. Rigid group moves all checked bodies with the first checked body in list order. Apply keeps the body history in this document. Undo reverses one send. Use Assembly → Move component to position the result.
+
+Numeric placement does not solve contact constraints after resizing neighboring panels. This workflow does not create separate files or synchronize an external Insert part. Already consumed bodies are excluded. When no new eligible bodies remain, the command opens Assembly.
 
 ## Sketch relations
 
