@@ -37,6 +37,19 @@ class Editor(PickPanel):
             part.currentIndexChanged.connect(lambda _,i=i:self.switch(i))
             face.currentIndexChanged.connect(self.preview)
         if not edit and w.face and selected in objects and not axis:self.activate(1)
+        self.pairs=[list(p) for p in F.guides(edit)]
+        if not axis:
+            for j,axisName in enumerate('UV'):
+                row=W.QHBoxLayout()
+                lay.addLayout(row)
+                for role in ('Fixed/ثابت','Moving/متحرك'):
+                    button=self.selector(row,role)
+                    button.setToolTip(axisName+' · '+t(role))
+                clear=W.QPushButton('×')
+                clear.setToolTip(t('Clear side references/إلغاء المراجع الجانبية'))
+                clear.clicked.connect(lambda _,j=j:self.clearPair(j))
+                row.addWidget(clear)
+                self.updatePair(j)
         form=W.QFormLayout();lay.addLayout(form)
         for i,(label,value) in enumerate(zip(['U · mm','V · mm','Gap · mm/فاصل مم','Rotation/دوران'],F.params(edit) if edit else [0]*4)):
             if axis and i<2:continue
@@ -51,7 +64,22 @@ class Editor(PickPanel):
             self.flip.setChecked(bool(edit and edit.ReverseAxis))
             self.flip.toggled.connect(self.preview)
     def obj(self,i):return self.w.d.getObject(self.parts[i].currentData())
+    def updatePair(self,j):
+        for i,role in enumerate(('Fixed/ثابت','Moving/متحرك')):
+            key=self.pairs[j][i] or self.w.t(role)
+            self.selectors[2+2*j+i].setText('UV'[j]+' · '+key)
+
+    def clearPair(self,j):
+        self.pairs[j]=['','']
+        self.updatePair(j)
+        self.activate(0)
+        self.preview()
+
     def switch(self,i):
+        if not self.axis:
+            for j in range(2):
+                self.pairs[j]=['','']
+                self.updatePair(j)
         self.fill(i)
         self.preview()
     def fill(self,i,sub=None):
@@ -84,7 +112,8 @@ class Editor(PickPanel):
         values=([0,0] if self.axis else [])+[s.value() for s in self.values]
         return (*[(self.obj(i),self.faces[i].currentData()) for i in range(2)],values)
     def candidate(self,name,point):
-        if self.parts[self.active].findData(name)<0:return
+        if self.active>=2 and self.obj(self.active%2).Name!=name:return
+        if self.parts[self.active%2].findData(name)<0:return
         obj=self.w.d.getObject(name)
         vertex=Part.Vertex(A.Vector(*point))
         _,j=min((f.distToShape(vertex)[0],k) for k,f in enumerate(obj.Shape.Faces,1))
@@ -94,6 +123,17 @@ class Editor(PickPanel):
     def pick(self,name,point):
         if not name:return
         i=self.active
+        if i>=2:
+            ref=self.candidate(name,point)
+            if not ref:
+                self.info.setText(self.w.t('Pick a flat side on the indicated part/اختار جانب مستوي على القطعة المحددة'))
+                return
+            j,role=divmod(i-2,2)
+            self.pairs[j][role]=ref[1]
+            self.updatePair(j)
+            self.activate(i+1 if not role else 0)
+            self.preview()
+            return
         index=self.parts[i].findData(name)
         if index<0:
             self.info.setText(self.w.t('Choose a face on the indicated part/اختار وجه على القطعة المحددة'))
@@ -103,6 +143,10 @@ class Editor(PickPanel):
             self.info.setText(self.w.t('Pick a cylindrical face/اختار وجه أسطواني' if self.axis else 'Pick a flat face/اختار وجه مستوي'))
             return
         _,key=ref
+        if not self.axis and self.obj(i).Name!=name:
+            for j in range(2):
+                self.pairs[j]=['','']
+                self.updatePair(j)
         if not self.editName and self.swapIfNeeded(self.parts,i,name):self.fill(1-i)
         with C.QSignalBlocker(self.parts[i]):self.parts[i].setCurrentIndex(index)
         self.fill(i,key)
@@ -112,7 +156,10 @@ class Editor(PickPanel):
     def render(self):
         base,part,values=self.args()
         for i,(o,key) in enumerate((base,part)):self.markShape(o.Shape.getElement(key),i,True)
-        mounted=F.pose(base,part,values,concentric=self.axis,flip=self.flip.isChecked())
+        for pair in self.pairs:
+            for i,key in enumerate(pair):
+                if key:self.markShape(self.obj(i).Shape.getElement(key),i)
+        mounted=F.pose(base,part,values,concentric=self.axis,flip=self.flip.isChecked(),pairs=self.pairs)
         self.w.v.showResult(mounted)
         for a in self.w.v.solidPreview:a.GetProperty().SetOpacity(.66)
         self.ghost([part[0].Name])
@@ -133,7 +180,7 @@ class Editor(PickPanel):
 
     def commit(self):
         self.result=F.apply(*self.args(),edit=self.w.d.getObject(self.editName) if self.editName else None,
-                            concentric=self.axis,flip=self.flip.isChecked())
+                            concentric=self.axis,flip=self.flip.isChecked(),pairs=self.pairs)
         self.accept()
 
 def open_editor(w,edit=None,axis=False):

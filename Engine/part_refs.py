@@ -23,6 +23,10 @@ def trace(o):
             delta=delta.multiply(o.Shape.Placement.multiply(src.Shape.Placement.inverse()))
         elif getattr(o,'JointSource',None) and o.Side in (0,1):
             src=(o.JointSource.TabEdge,o.JointSource.SlotFace)[o.Side][0]
+            if o.Side==0:
+                import smart_joint as J
+                shift=J.seating(*J.refs(o.JointSource),J.settings(o.JointSource))
+                delta=delta.multiply(A.Placement(shift,A.Rotation()))
             joints+=1
         else:return o,delta,joints
         o=src

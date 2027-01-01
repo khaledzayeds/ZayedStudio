@@ -6,7 +6,7 @@ import model as M
 
 EPS=1e-6
 DEFAULTS=dict(Count=3,Width=10.,Depth=0.,StartMargin=0.,EndMargin=0.,
-              Clearance=0.,ToolDiameter=0.,Reverse=False,Suppressed=False,
+              Clearance=0.,ToolDiameter=0.,FollowFace=True,Reverse=False,Suppressed=False,
               Fastener=0,Bore=3.2,NutWidth=5.7,NutDepth=2.6,Skipped=())
 FITS={'Nominal':0.,'Loose':.2,'Press':-.05}
 
@@ -85,6 +85,49 @@ def captive(axes,z,block,mid,t,h,pitch,width,params):
     pocket.translate(-z*t)
     return shaft.fuse(pocket).removeSplitter(),Part.makeCylinder(bore/2,h,p+x*mid+y*(t/2),z)
 
+def seating(tab,slot,params):
+    donor,key=tab
+    base,fkey=slot
+    if params['Suppressed']:return A.Vector()
+    face=base.Shape.getElement(fkey)
+    normal=face.normalAt(0,0)
+    distance=(face.CenterOfMass-donor.Shape.getElement(key).CenterOfMass).dot(normal)
+    if abs(distance)<EPS:return A.Vector()
+    require(params.get('FollowFace',True),'Enable Follow face or seat the edge first • فعّل تتبع الوجه')
+    require(not (getattr(donor,'AssemblyFixed',False) or getattr(donor,'MatePart',None)
+                 or getattr(donor,'JointSource',None)),
+            'Adjust the existing mate or fixed panel first • عدّل التركيب أو التثبيت الأول')
+    return normal*distance
+
+def inclined(a,edge,z,params):
+    """Extend the square end and cut its swept envelope through the receiver."""
+    faces=a.ancestorsOfType(edge,Part.Face)
+    require(straight(edge) and len(faces)==2 and all(planar(f) for f in faces),
+            'Choose a straight edge on rectangular stock')
+    p=edge.valueAt(edge.FirstParameter)
+    x=(edge.valueAt(edge.LastParameter)-p)/edge.Length
+    require(abs(x.dot(z))<EPS and max((v.Point-p).dot(z) for v in a.Vertexes)<EPS,
+            'Pick the lowest parallel edge • اختار الحافة السفلية الموازية للوجه')
+    end,side=sorted(faces,key=lambda f:f.Area)
+    d,v=end.normalAt(0,0),-side.normalAt(0,0)
+    k,r=d.dot(z),v.dot(z)
+    require(k>.1 and r<0 and abs(d.dot(v))<EPS,'Check panel angle and end face')
+    require(not any(params[s] for s in ('ToolDiameter','Fastener','Depth')),
+            'Tilted end needs Auto depth without relief or fasteners • اختار عمق تلقائي بدون مثبتات')
+    t=max((q.Point-p).dot(v) for q in end.Vertexes)
+    require(EPS<t<edge.Length,'Choose the long edge')
+    y=(v-z*r)/k
+    def section(left,right,lo,hi,axis):
+        pts=[p+x*i+axis*j for i,j in ((left,lo),(right,lo),(right,hi),(left,hi))]
+        return Part.Face(Part.makePolygon(pts+[pts[0]]))
+    def tongue(left,right,h):
+        foot=section(left,right,0,t,v)
+        require(abs(foot.common(end).Area-foot.Area)<EPS,'Tab outside panel end')
+        return foot.extrude(d*((h-t*r)/k))
+    def block(left,right,lo,hi,h):
+        return section(left,right,lo,hi,y).extrude(z*h)
+    return edge.Length,t/k,block,d.dot(y)/k,None,tongue
+
 def build(tab,slot,params,handles=None):
     donor,key=tab
     base,facekey=slot
@@ -96,13 +139,19 @@ def build(tab,slot,params,handles=None):
     face=b.getElement(facekey)
     require(planar(face),'Select a flat receiver • اختار وجه مستوٍ')
     z=-face.normalAt(0,0)
+    delta=seating(tab,slot,params)
+    if delta.Length:
+        a=Part.makeCompound([a]).childShapes()[0]
+        a.translate(delta)
+        edge=a.getElement(key)
     contact=next((f for f in a.ancestorsOfType(edge,Part.Face)
                   if planar(f) and f.normalAt(0,0).dot(z)>1-EPS),None)
-    require(contact and abs((edge.CenterOfMass-face.CenterOfMass).dot(z))<EPS,
-            'Seat the edge on the face first • طابق الحافة مع الوجه الأول')
     require(a.common(b).Volume<EPS,'Bodies overlap • الأجسام متداخلة')
-    side=next(f for f in a.ancestorsOfType(edge,Part.Face) if not f.isSame(contact))
-    length,t,block,slope,axes=frame(edge,contact,z,side)
+    if contact:
+        side=next(f for f in a.ancestorsOfType(edge,Part.Face) if not f.isSame(contact))
+        length,t,block,slope,axes=frame(edge,contact,z,side)
+    else:
+        length,t,block,slope,axes,tilted=inclined(a,edge,z,params)
     depths=[(f.CenterOfMass-face.CenterOfMass).dot(z) for f in b.Faces
             if planar(f) and f.normalAt(0,0).dot(z)>1-EPS]
     stock=max(depths,default=0.)
@@ -129,14 +178,15 @@ def build(tab,slot,params,handles=None):
     for i in range(n):
         u=start+pitch*(i+.5)
         left,right=u-w/2,u+w/2
-        tongue=block(left,right,0,t,h,shift)
+        tongue=block(left,right,0,t,h,shift) if contact else tilted(left,right,h)
         if handles is not None:handles.append(tongue.CenterOfMass)
         if i in skipped:continue
-        footprint=next(f for f in tongue.Faces if planar(f) and
-                       abs((f.CenterOfMass-face.CenterOfMass).dot(z))<EPS and
-                       abs(f.normalAt(0,0).dot(z))>1-EPS)
-        require(abs(footprint.common(contact).Area-footprint.Area)<EPS,
-                'Tab off edge • اللسان خارج منطقة التلامس')
+        if contact:
+            footprint=next(f for f in tongue.Faces if planar(f) and
+                           abs((f.CenterOfMass-face.CenterOfMass).dot(z))<EPS and
+                           abs(f.normalAt(0,0).dot(z))>1-EPS)
+            require(abs(footprint.common(contact).Area-footprint.Area)<EPS,
+                    'Tab off edge • اللسان خارج منطقة التلامس')
         tabs.append(tongue)
         tool=block(left-gap/2,right+gap/2,min(0,shift)-gap/2,t+max(0,shift)+gap/2,h)
         if diam:
@@ -151,7 +201,7 @@ def build(tab,slot,params,handles=None):
         a=a.cut(shaft)
         slots.append(bore)
     cut=Part.makeCompound(slots)
-    require(abs(b.common(add).Volume-add.Volume)<EPS,'Tab outside receiver • اللسان خارج اللوح')
+    if contact:require(abs(b.common(add).Volume-add.Volume)<EPS,'Tab outside receiver • اللسان خارج اللوح')
     if mode==2:
         projections=[]
         for i in range(n):
@@ -168,6 +218,8 @@ def build(tab,slot,params,handles=None):
     for shape in out:
         require(len(shape.Solids)==1 and shape.isValid(),'Disconnected joint • الوصلة فصلت قطعة')
     require(abs(b.Volume-out[1].Volume-cut.Volume)<EPS,'Slot crosses boundary or opening • الفتحة خارج اللوح أو متداخلة')
+    if not contact and gap>=0:
+        require(out[0].common(out[1]).Volume<EPS,'Inclined tab interference')
     if keys:
         require(all(k.isValid() and all(k.common(s).Volume<EPS for s in out) for k in keys),
                 'Key collision • تداخل المفتاح')
@@ -205,6 +257,9 @@ def apply(tab,slot,params,edit=None):
         if edit:
             require((o.Fastener==2)==(params.get('Fastener',o.Fastener)==2),'Create a new joint to change key ownership')
         if not hasattr(o,'Skipped'):o.addProperty('App::PropertyIntegerList','Skipped','Joint')
+        if not hasattr(o,'FollowFace'):
+            o.addProperty('App::PropertyBool','FollowFace','Joint')
+            o.FollowFace=True
         o.TabEdge,o.SlotFace=tab,slot
         for k,v in params.items():setattr(o,k,v)
     return o

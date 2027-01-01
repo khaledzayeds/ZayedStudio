@@ -39,7 +39,30 @@ def reference(obj,name,concentric=False):
         basis.Rotation=basis.Rotation.multiply(A.Rotation(V(0,0,1),180))
     return placement.multiply(basis),local.normalAt(0,0)
 
-def pose(base,part,values,normals=None,concentric=False,flip=False):
+def guides(o):
+    return [tuple(ref[1][0] if (ref:=getattr(o,axis+role,None)) else ''
+                  for role in ('Fixed','Moving')) for axis in 'UV']
+
+def guided_offsets(fixed,mobile,dest,src,turn,values,pairs):
+    # Each offset measures moving plane minus fixed plane in the primary frame.
+    origin=dest.multiply(A.Placement(V(),turn)).multiply(src.inverse())
+    offsets=list(values[:2])
+    for i,(first,second) in enumerate(pairs):
+        if not first and not second:continue
+        name='UV'[i]
+        if not first or not second:
+            raise ValueError(name+' • Pick both side faces / اختار الوجهين الجانبيين')
+        axis=dest.Rotation.multVec(V(1-i,i,0))
+        f=fixed.Shape.getElement(first)
+        g=mobile.Shape.getElement(second)
+        if (not all(isinstance(face.Surface,Part.Plane) for face in (f,g))
+                or abs(axis.dot(f.normalAt(0,0)))<1-1e-8
+                or abs(axis.dot(origin.Rotation.multVec(g.normalAt(0,0))))<1-1e-8):
+            raise ValueError(name+' • Choose faces normal to this axis / اختار وجهين عموديين على المحور')
+        offsets[i]+=(f.CenterOfMass-origin.multVec(g.CenterOfMass)).dot(axis)
+    return offsets
+
+def pose(base,part,values,normals=None,concentric=False,flip=False,pairs=None):
     fixed,a=base
     mobile,b=part
     if getattr(mobile,'AssemblyFixed',False):
@@ -57,6 +80,9 @@ def pose(base,part,values,normals=None,concentric=False,flip=False):
     if not concentric and gap<0:raise ValueError('Negative gap')
     turn=A.Rotation(V(0,0,1),angle)
     if not concentric or flip:turn=turn.multiply(A.Rotation(V(1,0,0),180))
+    if pairs and any(any(pair) for pair in pairs):
+        if concentric:raise ValueError('Side guides require a planar mate')
+        u,v=guided_offsets(fixed,mobile,dest,src,turn,values,pairs)
     shift=dest.multiply(A.Placement(V(u,v,gap),turn)).multiply(src.inverse())
     # The document's Shape is immutable. Extract a separate location handle
     # sharing its topology, without deep-copying geometry during recompute.
@@ -77,11 +103,11 @@ class Mate:
     def dumps(self):return None
     def loads(self,state):pass
     def execute(self,o):
-        shape=pose(*links(o),params(o),(o.FixedNormal,o.MovingNormal),axial(o),getattr(o,'ReverseAxis',False))
+        shape=pose(*links(o),params(o),(o.FixedNormal,o.MovingNormal),axial(o),getattr(o,'ReverseAxis',False),guides(o))
         o.Shape=shape
         o.Placement=shape.Placement
 
-def apply(base,part,values,edit=None,concentric=False,flip=False):
+def apply(base,part,values,edit=None,concentric=False,flip=False,pairs=None):
     fixed,a=base
     mobile,b=part
     doc=fixed.Document
@@ -93,7 +119,9 @@ def apply(base,part,values,edit=None,concentric=False,flip=False):
         if [x[0] for x in links(edit)]!=[fixed,mobile]:raise ValueError('Check mate sources')
     elif ours(mobile) or any(ours(x) and (x.MatePart[0]==mobile or x.MateBase[0]==mobile or x.MatePart[0]==fixed) for x in doc.Objects):
         raise ValueError('Use the mounted part as the fixed reference • اختار القطعة المركبة كمرجع ثابت')
-    pose(base,part,values,concentric=concentric,flip=flip)
+    if pairs is None:pairs=guides(edit)
+    if len(pairs)!=2:raise ValueError('Expected U and V references')
+    pose(base,part,values,concentric=concentric,flip=flip,pairs=pairs)
     with M.transaction(doc,'Concentric mate' if concentric else 'Face mate'):
         o=edit
         if not o:
@@ -109,6 +137,12 @@ def apply(base,part,values,edit=None,concentric=False,flip=False):
                 o.addProperty('App::PropertyBool','ReverseAxis','Mate')
                 o.Concentric=True
         if concentric:o.ReverseAxis=flip
+        else:
+            for axis,pair in zip('UV',pairs):
+                for role,obj,key in zip(('Fixed','Moving'),(fixed,mobile),pair):
+                    prop=axis+role
+                    if not hasattr(o,prop):o.addProperty('App::PropertyLinkSub',prop,'Mate')
+                    setattr(o,prop,(obj,[key]) if key else None)
         o.MateBase=(fixed,[a]);o.MatePart=(mobile,[b])
         o.FixedNormal=reference(fixed,a,concentric)[1]
         o.MovingNormal=reference(mobile,b,concentric)[1]

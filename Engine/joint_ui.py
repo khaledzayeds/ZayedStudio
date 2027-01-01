@@ -80,7 +80,7 @@ class Editor(Panel):
         self.mode.currentIndexChanged.connect(self.setMode)
         self.setMode()
         self.setFit()
-        for k,label in [('Reverse','Reverse spacing/عكس التوزيع'),('Suppressed','Suppress joint/إيقاف الوصلة')]:
+        for k,label in [('FollowFace','Follow face/تتبع الوجه'),('Reverse','Reverse spacing/عكس التوزيع'),('Suppressed','Suppress joint/إيقاف الوصلة')]:
             box=W.QCheckBox(w.t(label))
             box.setChecked(values[k])
             box.toggled.connect(self.queue)
@@ -218,8 +218,9 @@ class Editor(Panel):
                 if not self.mode.currentData():
                     self.dimension(anchors[-1]+normal*gap,self.w.t('Depth/عمق'),self.inputs['Depth'],80,66)
             self.input.draw()
+            shift=J.seating(*links,self.params()).Length
             count=len(anchors)-len(self.skipped) if anchors else 0
-            self.info.setText(self.w.t('Active tabs/الألسنة النشطة')+f'  {count} / {len(anchors)}'+
+            self.info.setText(self.w.t('Active tabs/الألسنة النشطة')+f'  {count} / {len(anchors)}  ↕ {shift:.2f} mm'+
                               '\n+%.2f   −%.2f mm³'%(a.Volume-links[0][0].Shape.Volume,links[1][0].Shape.Volume-b.Volume))
             self.apply.setEnabled(True)
         except Exception as exc:self.info.setText(str(exc)[:170])
