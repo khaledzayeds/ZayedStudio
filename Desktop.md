@@ -1,6 +1,10 @@
-# Zayed Studio · Desktop 0.49
+# Zayed Studio · Desktop 0.50
 
 ## Classic workspace
+
+The first two tabs above the left pane share one space. **FeatureManager** shows the tree. A single click selects a feature. Open **PropertyManager** next to it, double-click a feature, or right-click and choose **Properties** to see its settings. Double-click a sketch to edit it.
+
+During an Extrude or Cut preview, the ribbon stays in place. Conflicting commands are greyed out. Switch to FeatureManager to inspect the tree and back to PropertyManager to continue the preview. Apply commits the operation. Cancel or Esc discards it. Both return to the tree. The right edge stays clear in English and Arabic.
 
 The desktop starts with a blank part on Features. Pick Front Plane, Top Plane or Right Plane in the tree to enter Sketch. Draw with the icons next to Smart Dimension. Choose Finish in the narrow toolbar above the ribbon, then Extruded Boss/Base. Select a flat face, draw another profile, finish and choose Extruded Cut. Use Search Commands to find an English label. Extra commands remain in the narrow row and the Assembly, Zayed Laser, Curves and Export tabs.
 

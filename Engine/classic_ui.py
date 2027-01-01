@@ -14,6 +14,9 @@ QPushButton#tab:checked{background:#fafafa;font-weight:bold}
 QPushButton#quick,QToolButton{background:transparent;border:1px solid transparent;padding:1px;font:11px 'Segoe UI'}
 QToolButton:checked,QPushButton:checked{background:#c4c8cb;border:1px solid #676c71}
 QPushButton:hover,QPushButton#tab:hover,QToolButton:hover,QMenu::item:selected{background:#d7eaff;border-color:#75a4cd}
+QToolButton#managerTab{background:#e6e7e9;border:1px solid #b6b9bd;border-bottom:0}
+QToolButton#managerTab:checked{background:#fff;border-top:3px solid #1986c3}
+QToolButton#managerTab:hover{background:#d8ebff}
 QPushButton:pressed,QToolButton:pressed{background:#accbea}
 QPushButton#action{background:#e0f0ff;border:1px solid #4888c0;font-weight:600}
 QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox,QPlainTextEdit,QTableWidget{background:white;border:1px solid #b2b7bf;padding:3px;selection-background-color:#3075b2;selection-color:white}
@@ -242,7 +245,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Filter tree/تصفية الشجرة'))
     logo=W.QLabel('ZAYED STUDIO')
     logo.setStyleSheet('font:italic bold 14px Arial;color:#d32619;padding:0 9px')
-    logo.setToolTip('Zayed Studio 0.49')
+    logo.setToolTip('Zayed Studio 0.50')
     w.head.addWidget(logo)
     menu=W.QMenuBar();menu.setNativeMenuBar(False);menu.setFixedWidth(264)
     for label,items in [
@@ -273,9 +276,17 @@ def shell(w,example):
         bar_button(w,w.views,label,k.title(),lambda k=k:w.v.view(k),(x,220))
     for label,fn in [('Grid/شبكة',w.v.gridToggle),('Dimensions/الأبعاد',w.dimToggle),('Panels/لوحات',w.panels)]:
         bar_button(w,w.views,label,label.split('/')[0],fn)
-    for label,fn,x in [('FeatureManager/شجرة',lambda:w.inspector.hide(),54),('Properties/خصائص',w.inspector.show,94),
+    for label,fn,x in [('FeatureManager/شجرة التصميم',lambda:w.managerPage(False),54),('PropertyManager/مدير الخصائص',lambda:w.managerPage(True),94),
                        ('Configuration/تكوين',None,134),('Evaluate/فحص',lambda:w.ribbon(14),174),('Appearance/مظهر',None,214)]:
-        bar_button(w,w.manager,label,label.split('/')[0],fn,(x,242)).setFixedWidth(39)
+        b=bar_button(w,w.manager,label,label.split('/')[0],fn,(x,242))
+        b.setFixedWidth(42)
+        if x==174:w.evaluateTab=b
+        if x in (54,94):
+            b.setCheckable(True)
+            b.setObjectName('managerTab')
+            if x==54:w.featureTab=b
+            else:w.propertyTab=b
+    w.managerPage(w.pages.currentWidget()!=w.outline)
     w.manager.addStretch()
     for label,y,fn in [('Front/أمامي',232,lambda:w.v.view('front')),('Right/جانبي',257,lambda:w.v.view('right')),
                        ('Top/علوي',282,lambda:w.v.view('top')),('Left/يسار',307,lambda:w.v.view('left')),
@@ -285,13 +296,6 @@ def shell(w,example):
                        ('Previous view/المنظر السابق',496,None),('Next view/المنظر التالي',521,None)]:
         bar_button(w,w.leftRail,label,'ISO',fn,(16,y))
     w.leftRail.addStretch()
-    w.rightRail.addSpacing(47)
-    for label,y,fn in [('Home/الرئيسية',269,lambda:w.ribbon(0)),('Library/المكتبة',295,None),
-                       ('Open/فتح',321,w.open),('View/العرض',347,w.panels),
-                       ('Appearance/مظهر',372,None),('Properties/خصائص',398,w.inspector.show)]:
-        button=bar_button(w,w.rightRail,label,'Open',fn,(1320,y))
-        button.setStyleSheet('border:1px solid #bec1c5')
-    w.rightRail.addStretch()
     for label,fn,x in [('Rebuild/تحديث',w.refresh,79),('Save As/حفظ باسم',lambda:w.save(True),162),
                        ('Run macro/تشغيل ماكرو',None,26),('Record macro/تسجيل ماكرو',None,81),('Edit macro/تحرير ماكرو',None,134)]:
         line=w.utility if x in (79,162) else w.macros
@@ -328,6 +332,9 @@ def references(w):
     return root
 
 def select(w,n):
+    if getattr(w,'edgeEditor',None):
+        w.statusBar().showMessage(w.t('Preview active · return to PropertyManager to continue/المعاينة مستمرة · ارجع لمدير الخصائص للمتابعة'),3500)
+        return
     name=n.data(0,Q.UserRole)
     if name:return w.pick(name)
     key=n.data(0,Q.UserRole+1)

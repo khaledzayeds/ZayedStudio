@@ -55,7 +55,8 @@ def run(w):
         w.ribbon(4)
         v.view('iso')
         shot('WorkspaceArabic24')
-        assert w.ar and w.split.layoutDirection()==Q.RightToLeft
+        assert w.ar and w.tools.layoutDirection()==Q.RightToLeft
+        assert w.tools.mapTo(w,C.QPoint()).x()<w.v.mapTo(w,C.QPoint()).x()
         w.panels();assert w.tools.isHidden()
         w.panels();assert not w.tools.isHidden()
         print('PASS bilingual tabs and panels')

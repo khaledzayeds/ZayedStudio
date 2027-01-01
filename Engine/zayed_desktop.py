@@ -113,15 +113,21 @@ class Studio(W.QMainWindow,ExportActions):
         self.split=W.QSplitter()
         self.workspace=W.QWidget()
         scene=W.QHBoxLayout(self.workspace);scene.setContentsMargins(0,0,0,0);scene.setSpacing(0)
-        self.leftRail=W.QVBoxLayout();self.rightRail=W.QVBoxLayout()
-        for rail in (self.leftRail,self.rightRail):
-            rail.setSpacing(0);rail.setContentsMargins(2,2,2,2)
-        scene.addLayout(self.leftRail);scene.addWidget(self.split,1);scene.addLayout(self.rightRail)
+        self.leftRail=W.QVBoxLayout()
+        self.leftRail.setSpacing(0);self.leftRail.setContentsMargins(2,2,2,2)
+        scene.addLayout(self.leftRail);scene.addWidget(self.split,1)
         lay.addWidget(self.workspace,1)
         self.tools=W.QWidget();self.split.addWidget(self.tools)
-        self.tools.setMinimumWidth(198);self.tools.setMaximumWidth(320)
-        side=W.QVBoxLayout(self.tools);side.setContentsMargins(4,19,4,1);side.setSpacing(1)
+        self.tools.setMinimumWidth(235);self.tools.setMaximumWidth(400)
+        side=W.QVBoxLayout(self.tools);side.setContentsMargins(3,2,3,1);side.setSpacing(1)
         self.manager=row(side);self.manager.setContentsMargins(2,0,0,0);self.manager.setSpacing(1)
+        self.pages=W.QStackedWidget()
+        self.pages.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Ignored)
+        side.addWidget(self.pages,1)
+        self.outline=W.QWidget()
+        self.pages.addWidget(self.outline)
+        side=W.QVBoxLayout(self.outline)
+        side.setContentsMargins(2,2,2,1);side.setSpacing(2)
         self.treeTitle=title('');side.addWidget(self.treeTitle);self.treeTitle.hide()
         self.tools.setObjectName('panel')
         self.tools.setAttribute(Q.WA_StyledBackground,True)
@@ -132,7 +138,7 @@ class Studio(W.QMainWindow,ExportActions):
         side.addWidget(self.search)
         self.tree=W.QTreeWidget();self.tree.setHeaderHidden(True);self.tree.setIndentation(20);self.tree.setIconSize(C.QSize(21,21))
         self.tree.itemClicked.connect(lambda i,k:self.run(lambda:Classic.select(self,i)))
-        self.tree.itemDoubleClicked.connect(lambda n,k:self.run(self.editSketch) if n.data(0,Q.UserRole) else None)
+        self.tree.itemDoubleClicked.connect(lambda n,k:self.run(self.editSketch) if n.data(0,Q.UserRole) and not getattr(self,"edgeEditor",None) else None)
         self.tree.setContextMenuPolicy(Q.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.treeMenu)
         delete=G.QShortcut(G.QKeySequence('Delete'),self.tree)
@@ -153,14 +159,17 @@ class Studio(W.QMainWindow,ExportActions):
         self.v.cursorInfo.connect(lambda s:self.statusBar().showMessage(s,1500))
         self.inspector=W.QScrollArea();self.inspector.setWidgetResizable(True)
         self.inspector.setObjectName("panel")
-        self.inspector.setMinimumWidth(216);self.inspector.setMaximumWidth(335)
         props=W.QWidget();self.inspector.setWidget(props);self.fields=W.QVBoxLayout(props)
-        self.split.addWidget(self.inspector)
+        self.pages.addWidget(self.inspector)
+        self.commandPage=W.QScrollArea()
+        self.commandPage.setWidgetResizable(True)
+        self.pages.addWidget(self.commandPage)
+        self.split.setCollapsible(0,False)
         self.split.setHandleWidth(1)
         self.foot=row(lay);self.foot.setContentsMargins(0,0,0,0);self.foot.setSpacing(0)
         self.foot.parentWidget().setFixedHeight(21)
         self.units=W.QLabel();self.statusBar().addPermanentWidget(self.units)
-        self.split.setStretchFactor(1,1);self.tools.resize(230,500);self.inspector.resize(250,500);self.split.setSizes([230,855,250]);self.split.setCollapsible(1,False)
+        self.split.setStretchFactor(1,1);self.tools.resize(265,500);self.split.setSizes([265,1020]);self.split.setCollapsible(1,False)
         self.shell()
         for k,fn in [('Ctrl+N',self.new),('Ctrl+O',self.open),('Ctrl+S',self.save),('Ctrl+Z',lambda:self.history(False)),('Ctrl+Y',lambda:self.history(True)),('F',lambda:self.v.view('fit')),('1',lambda:self.v.view('front')),('7',lambda:self.v.view('top')),('3',lambda:self.v.view('right'))]:
             G.QShortcut(G.QKeySequence(k),self).activated.connect(lambda fn=fn:self.run(fn))
@@ -181,11 +190,12 @@ class Studio(W.QMainWindow,ExportActions):
         w.setSuffix('°' if angle else '');w.setLayoutDirection(Q.LeftToRight);return w
     def shell(self):
         direction=Q.RightToLeft if self.ar else Q.LeftToRight
-        for l in (self.head,self.tabs,self.views,self.actions,self.manager,self.foot,self.utility,self.macros,self.leftRail,self.rightRail):
+        for l in (self.head,self.tabs,self.views,self.actions,self.manager,self.foot,self.utility,self.macros,self.leftRail):
             clear(l);l.parentWidget().setLayoutDirection(direction)
-        self.tools.setLayoutDirection(direction)
         self.inspector.setLayoutDirection(direction)
-        self.split.setLayoutDirection(direction)
+        self.workspace.setLayoutDirection(Q.LeftToRight)
+        self.split.setLayoutDirection(Q.LeftToRight)
+        self.tools.setLayoutDirection(direction)
         self.strip.setLayoutDirection(direction)
         Classic.shell(self,lambda:self.load(ROOT/'Loft.FCStd',True))
         self.ribbon(self.tab)
@@ -195,7 +205,16 @@ class Studio(W.QMainWindow,ExportActions):
         self.v.draw()
     def panels(self):
         on=self.tools.isHidden()
-        self.tools.setVisible(on);self.inspector.setVisible(on)
+        if not getattr(self,'edgeEditor',None):self.tools.setVisible(on)
+    def managerPage(self,properties):
+        command=getattr(self,'edgeEditor',None)
+        page=(self.commandPage if command else self.inspector) if properties else self.outline
+        self.pages.setCurrentWidget(page)
+        self.featureTab.setChecked(not properties)
+        self.propertyTab.setChecked(properties)
+    def showProperties(self,name):
+        self.pick(name)
+        self.managerPage(True)
     def language(self):
         self.ar=not self.ar;self.shell();self.refresh()
     def updateMeta(self):
@@ -287,7 +306,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
             add('Joint preview/معاينة الحركة',lambda:joint_preview.show(self))
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
-            add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
+            add('Dimensions/الأبعاد',lambda:self.showProperties(JU.require(self).Name))
             add('Add panel/إضافة لوح',lambda:JU.edit(self))
             add('Interference/التداخل',lambda:assembly_review.show(self))
             add('Explode/تفكيك',lambda:JU.explode(self,True) if self.d.getObject('AssemblyData') else assembly_review.show(self,True))
@@ -341,6 +360,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.editName=self.plane=''
         self.bodyName=''
         old=self.d;self.d=d;self.d.UndoMode=1;self.example=example;self.dirty=False
+        self.managerPage(False)
         self.current='';self.refresh(True)
         if old and old.Name!=d.Name:A.closeDocument(old.Name)
     def create(self,fn):
@@ -459,12 +479,12 @@ class Studio(W.QMainWindow,ExportActions):
         else:self.v.draw()
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
         else:self.tree.clearSelection()
-        self.inspector.setVisible(bool(s) and not self.tools.isHidden())
         self.populate()
+        if not s:self.managerPage(False)
     def populate(self):
         f=self.fields;clear(f)
         o=self.item()
-        heading=title(self.t('PARAMETERS/الخصائص'));heading.setObjectName('heading')
+        heading=title(self.t('PropertyManager/مدير الخصائص'));heading.setObjectName('heading')
         f.addWidget(heading)
         self.inputs={}
         if not o:
@@ -634,14 +654,14 @@ class Studio(W.QMainWindow,ExportActions):
     def board(self):
         if len(M.bodies(self.d))>1:raise ValueError(self.t("Wood Base needs a single body/لوح الخشب يحتاج جسم واحد"))
         o=wood.source(self.item())
-        self.pick(o.Name)
+        self.showProperties(o.Name)
         if wood.tagged(o):return
         clear(self.fields)
         self.inputs={}
         self.fields.addWidget(title(self.t('WOOD BASE    •    mm/لوح خشب    •    مم')))
         self.fields.addWidget(W.QLabel(o.Label))
         self.boardFields(o)
-        self.button(self.fields,'Cancel/إلغاء',self.populate)
+        self.button(self.fields,'Cancel/إلغاء',lambda:(self.populate(),self.managerPage(False)))
         self.fields.addStretch()
     def boardFields(self,o):
         f=self.fields
@@ -670,7 +690,7 @@ class Studio(W.QMainWindow,ExportActions):
         def apply():
             p=wood.apply(o,combo.currentData(),thickness.value(),angle.value(),kerf.value())
             self.changed(p)
-            if o.TypeId==M.SK:self.v.view('iso')
+            self.managerPage(False)
         self.boardApply=self.button(f,'Apply/تطبيق',apply,'action')
         if wood.tagged(o):
             self.button(f,self.t('Edit profile/تعديل المحيط'),lambda:self.pick(o.Profile[0].Name))
@@ -690,6 +710,7 @@ class Studio(W.QMainWindow,ExportActions):
     def focusElement(self,i):
         self.element=i
         self.populate()
+        self.managerPage(True)
         self.inspector.verticalScrollBar().setValue(0)
     def elementFields(self,s,f,field):
         if not s.GeometryCount:return
@@ -751,7 +772,9 @@ class Studio(W.QMainWindow,ExportActions):
         if F.ours(s):return self.form(s.Operation,s)
         if VS.sketch(s):return VUI.editor(self,s)
         if VS.feature(s):return VUI.solid(self,s.VectorProfile,s.VectorCut,s)
-        if not s or s.TypeId!=M.SK:return
+        if not s:return
+        self.managerPage(True)
+        if s.TypeId!=M.SK:return
         self.editName=s.Name
         self.align(s)
         self.ribbon(1)
@@ -761,6 +784,7 @@ class Studio(W.QMainWindow,ExportActions):
         PIC.display(self.v)
         self.v.cancel()
         self.editName=''
+        self.managerPage(False)
         self.ribbon(0)
         self.v.view('iso')
     def drawComplete(self,s):
@@ -838,10 +862,12 @@ class Studio(W.QMainWindow,ExportActions):
         if hit[0]=='Geometry' and not construction:self.element=0
         self.changed(s)
     def treeMenu(self,pos):
+        if getattr(self,'edgeEditor',None):return
         n=self.tree.itemAt(pos)
         if not n or not n.data(0,Q.UserRole):return
         self.pick(n.data(0,Q.UserRole))
         menu=W.QMenu(self.tree)
+        menu.addAction(self.t('Properties/الخصائص'),lambda:self.managerPage(True))
         if self.item().TypeId==M.SK:menu.addAction(self.t('Edit sketch/تعديل الاسكتش'),self.editSketch)
         menu.addAction(self.t('Delete/مسح'),lambda:self.run(self.deleteFeature))
         menu.exec(self.tree.viewport().mapToGlobal(pos))
@@ -968,11 +994,11 @@ class Studio(W.QMainWindow,ExportActions):
             return
         reverse=through=False
         if length is None:
-            self.v.view('iso')
             dlg=Depth(self,s,cut)
             if not dlg.exec():return
             length,reverse,through=dlg.params()
-        o=O.apply(s,cut,length,reverse,through);self.changed(o);self.v.view('iso')
+        o=O.apply(s,cut,length,reverse,through);self.changed(o);self.managerPage(False)
+        self.v.r.ResetCameraClippingRange();self.v.draw()
         if self.tab==1:self.ribbon(0)
     def moveSketch(self):
         from form_panel import MoveSection

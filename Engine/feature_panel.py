@@ -30,30 +30,31 @@ class Panel(W.QWidget):
         layout.insertLayout(1,row)
         self.apply=self.w.button(row,'✓   Apply/✓   تطبيق',accept)
         self.cancel=self.w.button(row,'✕   Cancel/✕   إلغاء',self.reject)
-        for b,bg,fg in [(self.apply,'#196148','#b1ffdb'),(self.cancel,'#572e38','#ffbec1')]:
-            b.setStyleSheet('QPushButton{background:'+bg+';color:'+fg+';font-weight:600;padding:6px;border-radius:5px} QPushButton:hover{border:1px solid white} QPushButton:disabled{color:#85909a;background:#273542}')
+        for b,bg,fg in [(self.apply,'#e5f5eb','#10682d'),(self.cancel,'#fff0ee','#b22e25')]:
+            b.setStyleSheet('QPushButton{background:'+bg+';color:'+fg+';font-weight:600;padding:4px;border-radius:2px} QPushButton:hover{border:1px solid #6897ba} QPushButton:disabled{color:#85909a;background:#e4e6e9}')
         self.apply.setEnabled(False)
 
     def mount(self):
         w=self.w
         if getattr(w,'edgeEditor',None):raise ValueError('Finish the active tool')
-        self.sizes=w.split.sizes()
-        self.hidden=[x for x in (w.head.parentWidget(),w.strip,w.tabRow,
-                     w.manager.parentWidget(),w.utility.parentWidget(),w.macros.parentWidget(),w.foot.parentWidget(),
-                     w.views.parentWidget(),w.tree,w.meta,w.search,w.treeTitle,w.inspector) if not x.isHidden()]
-        self.hidden.extend(b for rail in (w.leftRail,w.rightRail)
-                           for i in range(rail.count()) if (b:=rail.itemAt(i).widget()) and not b.isHidden())
+        self.escape.setParent(w.tools)
         self.oldTools=w.tools.isHidden()
         self.shortcuts=[s for s in w.findChildren(G.QShortcut) if s!=self.escape and s.isEnabled()]
         for s in self.shortcuts:s.setEnabled(False)
-        for x in self.hidden:x.hide()
+        # Keep the command manager in place. Block competing edits, not camera controls.
+        self.locked=[widget for widget in (w.head.parentWidget(),w.strip,w.tabRow,
+                     w.utility.parentWidget(),w.macros.parentWidget(),w.foot.parentWidget(),
+                     w.evaluateTab) if widget.isEnabled()]
+        for widget in self.locked:widget.setEnabled(False)
         w.tools.show()
-        w.tools.layout().addWidget(self)
-        w.split.setSizes([290,max(200,sum(self.sizes)-290),0])
-        self.show()
         w.edgeEditor=self
+        w.commandPage.setWidget(self)
+        w.managerPage(True)
+        w.commandPage.verticalScrollBar().setValue(0)
+        self.show()
         w.v.featurePanel=self
         w.v.installEventFilter(self)
+        w.tree.installEventFilter(self)
         w.statusBar().showMessage(self.hint)
         self.ready=True
 
@@ -131,6 +132,9 @@ class Panel(W.QWidget):
             self.hits.append((x,y,half,target))
 
     def eventFilter(self,obj,event):
+        if obj is self.w.tree and event.type()==C.QEvent.KeyPress and event.key()==Q.Key_Escape:
+            self.reject()
+            return True
         if obj is self.input and self.drag and event.type() in (C.QEvent.MouseMove,C.QEvent.MouseButtonRelease):
             u,v,a,b,field,initial=self.drag
             x,y=obj.xy(event.position())
@@ -198,15 +202,20 @@ class Panel(W.QWidget):
         self.ready=False
         self.timer.stop()
         self.clearPreview()
+        w.tree.removeEventFilter(self)
         w.v.removeEventFilter(self)
         w.v.featurePanel=w.edgeEditor=None
         self.hide()
         self.escape.setEnabled(False)
-        for x in self.hidden:x.show()
+        self.escape.deleteLater()
+        w.commandPage.takeWidget()
+        w.managerPage(False)
+        for widget in self.locked:widget.setEnabled(True)
+        if w.current in w.nodes:w.tree.setCurrentItem(w.nodes[w.current])
+        else:w.tree.clearSelection()
         for s in w.findChildren(G.QShortcut):
             if s in self.shortcuts:s.setEnabled(True)
         if self.oldTools:w.tools.hide()
-        w.split.setSizes(self.sizes)
         w.statusBar().clearMessage()
         self.deleteLater()
 
