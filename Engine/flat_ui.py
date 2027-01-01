@@ -3,6 +3,7 @@ from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
 from Core import flat_layout as L
 import flat_parts as F
 import workspace_ui
+from studio_activity import busy
 
 
 class Layout(W.QDialog):
@@ -68,6 +69,7 @@ class Layout(W.QDialog):
             rect=C.QRectF(a,self.scene.height()-y,x-a,y-b).adjusted(-2,-2,2,2)
         self.view.fitInView(rect,C.Qt.KeepAspectRatio)
 
+    @busy('Flattening and arranging/فرد وتوزيع القطع')
     def arrange(self):
         self.invalidate()
         width,height,t,gap=[f.value() for f in self.values]
@@ -107,6 +109,7 @@ class Layout(W.QDialog):
         except Exception as exc:
             self.info.setText(str(exc))
 
+    @busy('Exporting sheet/تصدير اللوح')
     def export(self,ext):
         if not self.placed or not self.parts.isEnabled():return
         filename=self.w.output(ext)

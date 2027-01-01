@@ -6,6 +6,7 @@ from feature_panel import PickPanel
 from studio_view import actor,strokes
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
 import vector_display
+from studio_activity import busy
 
 def icon(data):
     image=G.QPixmap(100,88)
@@ -74,7 +75,7 @@ class Panels(PickPanel):
             form.addRow(t('Plane/مستوى'),plane)
             coords=P.M.plane_frame(plane.currentText()).multVec(P.A.Vector(data['x'],data['y'],edit.PlaneOffset if edit else 0))
             fields=[]
-            for key,value in zip('XYZ°',(*coords,data['angle'])):
+            for key,value in zip(('X','Y','Z','Z °','X °','Y °'),(*coords,data['angle'],*data.get('tilt',(0,0)))):
                 field=w.spin(0)
                 field.setDecimals(6)
                 field.setValue(value)
@@ -87,7 +88,7 @@ class Panels(PickPanel):
         self.sources=[o for o in w.visible_objects(w.d) if o!=edit and o not in self.existing]
 
     def values(self):
-        return [(data,label.text(),plane.currentText(),tuple(f.value() for f in fields[:3]),fields[3].value())
+        return [(dict(data,tilt=[f.value() for f in fields[4:]]),label.text(),plane.currentText(),tuple(f.value() for f in fields[:3]),fields[3].value())
                 for data,label,plane,fields in self.rows]
 
     def fitAll(self):
@@ -112,9 +113,10 @@ class Panels(PickPanel):
                              if data.get('scores') else None)
             self.meshes=meshes
             self.lines=lines
-        for i,(_,_,plane,point,angle) in enumerate(self.values()):
+        for i,(data,_,plane,point,angle) in enumerate(self.values()):
             item=self.meshes[i]
-            rot=P.M.plane_frame(plane).Rotation.multiply(P.A.Rotation(P.A.Vector(0,0,1),angle))
+            rot=P.M.plane_frame(plane).Rotation.multiply(P.V.panel_rotation(data['tilt']))
+            rot=rot.multiply(P.A.Rotation(P.A.Vector(0,0,1),angle))
             mat=vtkMatrix4x4()
             mat.DeepCopy(P.A.Placement(P.A.Vector(*point),rot).toMatrix().A)
             item.SetUserMatrix(mat)
@@ -139,11 +141,13 @@ class Panels(PickPanel):
         self.info.setText('%d / %d    ·    %.2f × %.2f mm'%(selected+1,len(self.rows),data['width'],data['height']))
         if data.get('scores'):self.info.setText(self.info.text()+f" · {len(data['scores'])} ENGRAVE")
 
+    @busy('Building panels/إنشاء الألواح')
     def commit(self):
         W.QApplication.setOverrideCursor(C.Qt.WaitCursor)
         try:
             if self.edit:
-                P.relocate(self.edit,*self.values()[0][2:])
+                data,_,plane,point,angle=self.values()[0]
+                P.relocate(self.edit,plane,point,angle,data['tilt'])
                 self.target=self.edit
             else:
                 self.target=P.make(self.w.d,self.values(),self.thickness.value(),self.wood.isChecked())[-1]

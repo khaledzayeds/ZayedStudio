@@ -53,10 +53,21 @@ def region(data):
             raise ValueError('Score outside panel • التحزيز خارج اللوح')
     return p
 
+def panel_rotation(tilt):
+    x,y=tilt
+    return App.Rotation(V(1,0,0),x).multiply(App.Rotation(V(0,1,0),y))
+
 def frame(o):
     if not o.VectorFace:
         frame=M.plane_frame(o.VectorPlane)
         frame.Base=frame.Rotation.multVec(V(0,0,getattr(o,'PlaneOffset',0.)))
+        if hasattr(o,'PlaneOffset'):
+            data=json.loads(o.VectorData)
+            if any(data.get('tilt',())):
+                center=V(data['x'],data['y'],0)
+                pivot=frame.multVec(center)
+                frame.Rotation=frame.Rotation.multiply(panel_rotation(data['tilt']))
+                frame.Base=pivot-frame.Rotation.multVec(center)
         return frame
     target,names=o.VectorFace
     face,f=artwork.support(target,names[0])

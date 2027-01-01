@@ -1,5 +1,6 @@
 """Standalone Qt + VTK application. No FreeCAD window, workbench or macros."""
 import sys,traceback,math
+from studio_activity import Activity,busy
 from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
 Q=C.Qt
@@ -76,6 +77,7 @@ class Studio(W.QMainWindow,ExportActions):
         p=G.QPainter(logo);p.setPen(G.QColor('#5de5cb'));p.setFont(G.QFont('Segoe UI',35,700));p.drawText(logo.rect(),Q.AlignCenter,'Z');p.end()
         self.setWindowIcon(G.QIcon(logo))
         self.setStyleSheet(style)
+        self.activity=Activity(self)
         center=W.QWidget();self.setCentralWidget(center)
         lay=W.QVBoxLayout(center);lay.setContentsMargins(0,0,0,0);lay.setSpacing(0)
         top=row(lay);top.parentWidget().setObjectName('top')
@@ -298,6 +300,7 @@ class Studio(W.QMainWindow,ExportActions):
     def open(self):
         path=W.QFileDialog.getOpenFileName(self,'Zayed Studio',str(ROOT),'Project (*.FCStd *.fcstd);;STEP (*.step *.stp)')[0]
         if path:self.load(Path(path))
+    @busy('Opening project/فتح المشروع')
     def load(self,path,example=False):
         if not self.confirm():return
         if path.suffix.lower() in ('.step','.stp'):
@@ -313,6 +316,7 @@ class Studio(W.QMainWindow,ExportActions):
         fn=W.QFileDialog.getSaveFileName(self,'Zayed Studio',str(ROOT/(self.d.Label+'.'+ext)),ext+' (*.'+ext+')')[0]
         if fn and not fn.lower().endswith('.'+ext.lower()):fn+='.'+ext
         return fn
+    @busy('Saving project/حفظ المشروع')
     def save(self,copy=False):
         path=self.output('FCStd') if copy or self.example or not self.d.FileName else self.d.FileName
         if not path:return False
@@ -333,12 +337,13 @@ class Studio(W.QMainWindow,ExportActions):
         self.dirty=True
         if o:self.current=o.Name
         self.refresh()
+    @busy('Rebuilding model/تحديث المجسم')
     def refresh(self,fit=False):
         self.d.recompute()
         objects=[o for o in self.d.Objects if working(o)]
         owners={o.Name:b.Name for b in M.bodies(self.d) for o in b.Group}
         owners.update({o.Name:o.JointSource.Name for o in objects if getattr(o,'JointSource',None)})
-        self.v.rebuild(visible(self.d),fit)
+        self.v.rebuild(visible(self.d),fit,self.activity.step)
         self.tree.clear();self.nodes={}
         for o in objects:
             parent=self.nodes.get(owners.get(o.Name),self.tree)
@@ -356,6 +361,7 @@ class Studio(W.QMainWindow,ExportActions):
         if not self.item() and objects:self.current=objects[-1].Name
         self.updateMeta()
         self.pick(self.current);self.caption()
+    @busy('Selecting face/تحديد الوجه')
     def chooseFace(self,name,point):
         if getattr(self,'edgeEditor',None):return self.edgeEditor.pick(name,point)
         if self.editing() and not name:return

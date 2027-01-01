@@ -71,7 +71,7 @@ class Canvas(QVTKRenderWindowInteractor):
         self.r.ResetCameraClippingRange()
         self.notes.render()
         self.GetRenderWindow().Render()
-    def rebuild(self,objects,fit=True):
+    def rebuild(self,objects,fit=True,progress=None):
         import zayed_forms as F
         previous=getattr(self,'formMeshes',{})
         self.formMeshes={}
@@ -80,7 +80,8 @@ class Canvas(QVTKRenderWindowInteractor):
         self.cancel(redraw=False);self.highlight=None;self.solidPreview=[];self.hidden=[]
         self.r.RemoveAllViewProps();self.items={};self.scene=[]
         bounds=[]
-        for o in objects:
+        for index,o in enumerate(objects):
+            if progress:progress(index,len(objects))
             s=o.Shape
             if s.isNull():continue
             bb=s.BoundBox
@@ -170,6 +171,7 @@ class Canvas(QVTKRenderWindowInteractor):
         self.bounds=tuple((min if i%2==0 else max)(b[i] for b in bounds) for i in range(6)) if bounds else (-80,160,-65,145,-20,40)
         for a in [self.grid]+self.axes:
             a.PickableOff();a.SetVisibility(self.gridOn);self.r.AddActor(a)
+        if progress:progress(len(objects),len(objects))
         if fit:self.view('iso' if bounds else 'top')
         else:self.draw()
     def guides(self,o,temporary=False):

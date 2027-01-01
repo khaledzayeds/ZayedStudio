@@ -94,8 +94,9 @@ def make(doc,rows,thickness,wood):
     return result
 
 
-def relocate(sketch,plane,point,angle):
+def relocate(sketch,plane,point,angle,tilt=None):
     data,z=position(json.loads(sketch.VectorData),plane,point,angle)
+    if tilt is not None:data['tilt']=tilt
     with M.transaction(sketch.Document,'Panel placement'):
         sketch.VectorPlane=plane
         sketch.PlaneOffset=z

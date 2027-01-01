@@ -78,6 +78,7 @@ class Review(Panel):
         self.progress.show()
         self.check.setText(self.w.t('Stop/إيقاف'))
         self.pending=self.pairs()
+        self.job=self.w.activity.start('Interference check/فحص التداخل')
         self.timer.start(5)
 
     def pairs(self):
@@ -88,6 +89,7 @@ class Review(Panel):
         yield from I.scan(rows)
 
     def stop(self,message):
+        self.w.activity.end(self.job)
         self.pending=None
         self.timer.stop()
         self.progress.hide()
@@ -101,6 +103,7 @@ class Review(Panel):
             while perf_counter()<end:
                 a,b,volume=next(self.pending)
                 self.progress.setValue(self.progress.value()+1)
+                self.w.activity.step(self.progress.value(),self.progress.maximum())
                 if volume<=1e-6:continue
                 i=next((i for i,v in enumerate(self.volumes) if v<volume),len(self.groups))
                 self.volumes.insert(i,volume)
@@ -152,6 +155,7 @@ class Review(Panel):
 
     def reject(self):
         if not self.ready:return
+        if self.pending is not None:self.stop('')
         for a,(pos,visible) in self.old.items():
             a.SetPosition(*pos)
             a.SetVisibility(visible)
