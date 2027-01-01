@@ -1,4 +1,10 @@
-# Zayed Studio · Desktop 0.51
+# Zayed Studio · Desktop 0.52
+
+## Editing a moved part
+
+Select a sketch in Model, finish any open sketch session, then choose Assembly → Move. The sketch follows the component during preview. Apply or cancel, then double-click the sketch in Model to edit it in the displayed orientation. Measurements and drag handles refer to the original sketch coordinates. A rigid follower travels with its leader.
+
+Direct Editing → Move uses the moved position for the original profile when Include original is off. Linked copies and multi-instance patterns keep the editable sketch on their master. The project stores one driving sketch. Its displayed frame is resolved again when the document opens.
 
 ## Five workspaces
 

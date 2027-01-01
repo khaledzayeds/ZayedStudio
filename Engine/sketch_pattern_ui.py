@@ -6,6 +6,8 @@ from studio_view import strokes
 def editor(w,kind,old=None):
     s=w.item()
     if not s or s.TypeId!=M.SK:raise ValueError(w.t('Open a sketch first/افتح اسكتش الأول'))
+    from part_refs import sketch_frame
+    frame=sketch_frame(s)
     v=w.v
     selected=list(v.notes.selected)
     if not old and len(selected)==1:old=S.pattern_for(s,selected[0])
@@ -52,7 +54,7 @@ def editor(w,kind,old=None):
         nonlocal actor
         clear()
         try:
-            paths=[[tuple(s.Placement.multVec(p)) for p in g.toShape().discretize(Deflection=.12)]
+            paths=[[tuple(frame.multVec(p)) for p in g.toShape().discretize(Deflection=.12)]
                    for g in S.generate(s.Geometry,selected,**values())]
             actor=strokes(paths,(1,.67,.16))
             actor.GetProperty().SetLineWidth(3)

@@ -14,6 +14,7 @@ class Editor(PickPanel):
         self.lock=lock
         self.objects=objects
         self.changedActors=[]
+        self.previewSketch=None
         self.result=None
         lay=self.setup(LOCK if lock else MOVE)
         self.hint=w.t('Pick a component on the model/اختار قطعة من المجسم' if lock else
@@ -81,6 +82,9 @@ class Editor(PickPanel):
     def clearPreview(self):
         for item,matrix in self.changedActors:item.SetUserMatrix(matrix)
         self.changedActors.clear()
+        if self.previewSketch is not None:
+            self.input.notes.set(self.previewSketch)
+            self.previewSketch=None
         super().clearPreview()
 
     def render(self):
@@ -93,6 +97,12 @@ class Editor(PickPanel):
         params=[v.value() for v in self.fields]
         pose=M.shift(self.center,params)
         change=pose.multiply(self.inverse)
+        notes=self.input.notes
+        if notes.sketch is not None:
+            owner=notes.owner
+            if owner.Name in self.members or getattr(getattr(owner,'Tip',None),'Name',None) in self.members:
+                self.previewSketch=notes.sketch
+                notes.set(self.previewSketch,change)
         matrix=vtkMatrix4x4()
         matrix.DeepCopy(change.toMatrix().A)
         # Transform already tessellated actors, including the score overlay.
@@ -118,7 +128,13 @@ def open_editor(w,lock=False):
     if w.editing() or w.pencil.active:raise ValueError(w.t('Finish sketch first/أنهِ الاسكتش أولًا'))
     objects=[o for o in w.visible_objects(w.d) if not M.parent(o) and len(o.Shape.Solids)==1]
     if not objects:raise ValueError(w.t('Select a free component/اختار قطعة حرة'))
-    selected=M.root(w.item()) if w.item() else None
+    selected=w.item()
+    if selected is not None and selected==w.v.notes.sketch:
+        owner=w.v.notes.owner
+        selected=getattr(owner,'Tip',None) or owner
+        if M.root(selected) not in objects:
+            raise ValueError(w.t('Select the visible solid to move/اختار المجسم الظاهر للتحريك'))
+    if selected:selected=M.root(selected)
     if M.ours(selected) and selected not in objects:
         raise ValueError(w.t('Edit the downstream mate or joint/عدّل علاقة التركيب أو التعشيق التابعة للقطعة'))
     w.v.highlightFace()

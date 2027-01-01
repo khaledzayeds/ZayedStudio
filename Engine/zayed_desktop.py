@@ -36,6 +36,7 @@ import sketch_picture as PIC
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
+from part_refs import sketch_frame
 import classic_ui as Classic
 from studio_catalog import LINKS
 from plane_picker import Planes
@@ -721,7 +722,7 @@ class Studio(W.QMainWindow,ExportActions):
         if wood.tagged(o):
             self.button(f,self.t('Edit profile/تعديل المحيط'),lambda:self.pick(o.Profile[0].Name))
     def align(self,o):
-        self.v.begin('Align',0,o.Placement)
+        self.v.begin('Align',0,sketch_frame(o))
         self.v.cancel();self.v.notes.set(o)
         PIC.display(self.v,o,True)
         self.v.draw()
@@ -927,7 +928,7 @@ class Studio(W.QMainWindow,ExportActions):
             obj,key=self.face
             frame=O.frame(self.d.getObject(obj).Shape.getElement(key))
         elif self.item() and self.item().TypeId==M.SK:
-            frame=self.item().Placement
+            frame=sketch_frame(self.item())
         else:frame=M.plane_frame(self.plane or 'XY')
         n=frame.Rotation.multVec(A.Vector(0,0,1))
         self.v.cam.SetFocalPoint(*frame.Base)
@@ -954,9 +955,10 @@ class Studio(W.QMainWindow,ExportActions):
         if self.editing():
             s=self.item()
             cam=self.v.cam
-            keep=getattr(self.v,'picture',None) and s.Placement.Rotation.multVec(A.Vector(0,0,1)).dot(A.Vector(*cam.GetViewPlaneNormal()))>.999999
+            frame=sketch_frame(s)
+            keep=getattr(self.v,'picture',None) and frame.Rotation.multVec(A.Vector(0,0,1)).dot(A.Vector(*cam.GetViewPlaneNormal()))>.999999
             if keep:focus,eye,scale=cam.GetFocalPoint(),cam.GetPosition(),cam.GetParallelScale()
-            self.v.begin(mode,0,s.Placement)
+            self.v.begin(mode,0,frame)
             self.v.notes.set(s)
             PIC.display(self.v,s,True)
             if keep:

@@ -241,7 +241,8 @@ class Pencil(C.QObject):
             self.message(w.t('Select a sketch in the tree first/اختار اسكتش من الشجرة الأول'));return
         w.ribbon(1)
         self.tool=tool;self.sk=s;self.firstHit=None;self.lock(True)
-        self.v.begin(self.tool,0,s.Placement)
+        from part_refs import sketch_frame
+        self.v.begin(self.tool,0,sketch_frame(s))
         self.hidden=[a for a in self.v.items if a.GetVisibility()]
         for a in self.hidden:a.VisibilityOff()
         self.v.notes.set(s)

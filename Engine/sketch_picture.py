@@ -37,12 +37,14 @@ def attach(s,data,width,x,y,angle,opacity,show):
         if key not in s.PropertiesList:s.addProperty('App::Property'+kind,key,'Sketch picture')
         setattr(s,key,value)
 
-def corners(s,im):
+def corners(s,im,frame=None):
+    from part_refs import sketch_frame
+    if frame is None:frame=sketch_frame(s)
     a=math.radians(s.TraceAngle)
     u=A.Vector(math.cos(a),math.sin(a),0)*s.TraceWidth
     v=A.Vector(-u.y,u.x,0)*(im.height()/im.width())
     p=A.Vector(s.TraceX,s.TraceY,0)-(u+v)*.5
-    return [s.Placement.multVec(t) for t in (p,p+u,p+v,p+u+v)]
+    return [frame.multVec(t) for t in (p,p+u,p+v,p+u+v)]
 
 def display(view,s=None,fit=False):
     for a in getattr(view,'pictureHidden',[]):
@@ -69,9 +71,11 @@ def display(view,s=None,fit=False):
         texture.RepeatOff()
         view.pictureCache=s.TracePNG,im,texture
     _,im,texture=view.pictureCache
-    pts=corners(s,im)
+    from part_refs import sketch_frame
+    frame=sketch_frame(s)
+    pts=corners(s,im,frame)
     # Keep the overlay just above a supporting face without touching picking.
-    offset=s.Placement.Rotation.multVec(A.Vector(0,0,.001))
+    offset=frame.Rotation.multVec(A.Vector(0,0,.001))
     quad=vtkPlaneSource()
     quad.SetOrigin(*tuple(pts[0]+offset))
     quad.SetPoint1(*tuple(pts[1]+offset))

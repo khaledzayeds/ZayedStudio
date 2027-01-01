@@ -15,7 +15,7 @@ class Handles(C.QObject):
         self.w.statusBar().showMessage(self.w.t(msg),4500)
     def coords(self,pos):
         # Intersect the parallel camera ray with the sketch plane.
-        inv=self.s.Placement.inverse()
+        inv=self.notes.frame.inverse()
         p=inv.multVec(A.Vector(*self.v.world(pos)))
         direction=inv.Rotation.multVec(A.Vector(*self.v.cam.GetDirectionOfProjection()))
         if abs(direction.z)<.035:raise ValueError('Switch to a face-on view • اختار منظر عمودي على الاسكتش')
@@ -99,7 +99,7 @@ class Handles(C.QObject):
             i,j=self.pt
             self.pending=self.coords(pos)
             g=SS.moved(self.s.Geometry[i],-j,*self.pending)
-            def world(q):return tuple(self.s.Placement.multVec(q))
+            def world(q):return tuple(self.notes.frame.multVec(q))
             self.notes.controls[i]=[world(q) for q in g.getPoles()]
             index=next(k for k,item in enumerate(self.notes.items) if item[0]==i)
             self.notes.paths[index]=[world(q) for q in g.toShape().discretize(Deflection=.06)]

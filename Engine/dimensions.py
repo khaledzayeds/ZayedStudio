@@ -1,5 +1,6 @@
 """Viewport measurements in display coordinates. No geometry is added to the project."""
 import math
+from part_refs import sketch_pose
 import vtkmodules.vtkRenderingFreeType
 from vtkmodules.vtkRenderingCore import vtkTextActor,vtkActor2D,vtkPolyDataMapper2D
 from vtkmodules.vtkCommonCore import vtkPoints
@@ -24,7 +25,7 @@ class Notes:
     def remove(self):
         for a in self.actors:self.v.r.RemoveViewProp(a)
         self.actors=[];self.labels=[]
-    def set(self,s=None):
+    def set(self,s=None,preview=None):
         self.selected={}
         self.selection=None;self.marks=[];self.errors=[];self.badges=[];self.construction=set()
         self.remove();self.items=[];self.points=[];self.paths=[];self.handles=[];self.sketch=s
@@ -32,7 +33,9 @@ class Notes:
         if s is None:return
         linked=self.linked=SS.copies(s)
         self.offsets=E.slots(s);self.status=E.state(s)
-        def world(p):return tuple(s.Placement.multVec(p))
+        self.owner,self.frame=sketch_pose(s)
+        if preview is not None:self.frame=preview.multiply(self.frame)
+        def world(p):return tuple(self.frame.multVec(p))
         for i,g in enumerate(s.Geometry):
             if s.getConstruction(i):self.construction.add(i)
             if isinstance(g,Part.BSplineCurve):
