@@ -185,7 +185,7 @@ GROUPS=[
  [('Surfaces/أسطح','')],
  [('Panel/لوح','Wood Base|New sheet|New box|Artwork'),('Bending/ثني','Wood Bend|Add bend|Fold|Unfold'),('Hinges/مفصلات','Living Hinges|Fold study|Hinge lab'),('Output/إخراج','Cost|DXF|Prepare for laser')],
  [('Mesh/شبكات','Blender .blend|STL'),('CAD/تصميم','STEP|DXF|Prepare for laser')],
- [('Build/تجميع','Insert part|Move component|Fix or float|Reference plane|Smart Joinery|Panels from drawing|Mate faces|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Interference|Explode|Assemble|Prepare for laser'),('Export/تصدير','STEP|DXF')],
+ [('Build/تجميع','Insert part|Move component|Fix or float|Reference plane|Smart Joinery|Panels from drawing|Mate faces|Slot mate|Concentric|Drive joint|Joint preview|New assembly|Dimensions|Add panel'),('View/عرض','Interference|Explode|Assemble|Prepare for laser'),('Export/تصدير','STEP|DXF')],
  [('Bodies/أجسام','New body|Linked copy|Link dimensions|Move • Rotate|Mirror'),('Pattern/تكرار','Linear pattern|Circular pattern'),('Boolean/عمليات','Fit slot|Union|Subtract|Intersect'),('Output/إخراج','STEP')]]
 SHORT={'Smart Dimension':'Dimension/أبعاد','Linear Pattern':'Linear/خطي','Circular Pattern':'Circular/دائري',
        'Move component':'Move/تحريك','Fix or float':'Fix/تثبيت',
@@ -233,7 +233,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Search features…/بحث في الشجرة…'))
     logo=W.QLabel('Z')
     logo.setStyleSheet('font:italic 900 29px Arial;color:#3cc8b6;padding:0 9px')
-    logo.setToolTip('Zayed Studio  ·  0.46')
+    logo.setToolTip('Zayed Studio  ·  0.47')
     w.head.addWidget(logo)
     for label,fn in [('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save as/حفظ باسم',lambda:w.save(True)),('↶',lambda:w.history(False)),('↷',lambda:w.history(True))]:
         b=w.button(w.head,label,fn,'quick')

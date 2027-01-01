@@ -1,6 +1,7 @@
 """Standalone Qt + VTK application. No FreeCAD window, workbench or macros."""
 import sys,traceback,math
 from studio_activity import Activity,busy
+import slot_mate,slot_mate_ui
 from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W, QtGui as G
 Q=C.Qt
@@ -250,6 +251,7 @@ class Studio(W.QMainWindow,ExportActions):
             add(motion_ui.LOCK,lambda:motion_ui.open_editor(self,True))
             add('Smart Joinery/تعشيق ذكي',lambda:joint_ui.open_editor(self,visible(self.d)))
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
+            add(slot_mate_ui.TITLE,lambda:slot_mate_ui.show(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
             add('Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
             add('Joint preview/معاينة الحركة',lambda:joint_preview.show(self))
@@ -455,6 +457,12 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title(f'{joint.Count} × {joint.Width:g} mm   Δ {joint.Clearance:g} mm'))
             if joint.Suppressed:f.addWidget(title(self.t('Suppressed/متوقف')))
             self.button(f,'Edit joint/تعديل الوصلة',lambda:joint_ui.open_editor(self,[],joint),'action')
+        elif slot_mate.ours(o):
+            for obj,sub in FM.links(o):f.addWidget(title(obj.Label+' · '+sub))
+            f.addWidget(title(self.t('Gap/خلوص')+f' {o.WidthGap:.4f} × {o.StockGap:.4f} mm'))
+            f.addWidget(title(self.t('Side reach/بروز جانبي')+f' {o.SideReach:.4f} mm'))
+            f.addWidget(title(self.t('Overlap/تداخل')+f' {o.Interference:.5f} mm³'))
+            self.button(f,'Edit slot mate/تعديل تركيب اللسان',lambda:slot_mate_ui.show(self,o),'action')
         elif FM.ours(o):
             for obj,sub in FM.links(o):
                 f.addWidget(title(obj.Label+' · '+sub))

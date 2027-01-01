@@ -1,4 +1,13 @@
-# Zayed Studio · Desktop 0.38
+# Zayed Studio · Desktop 0.47
+
+## Assembly → Slot mate
+
+1. Sketch a plate on Top, extrude 3 mm and cut a 6.2 × 3.2 mm rectangular opening through it. In a new body, sketch a 6 × 3 mm rectangle away from the plate and extrude 18 mm.
+2. Choose **Slot mate**. Click the flat end of the tongue, then click the broad **exit** face of the plate beside the desired hole. The nearest eligible opening on that face is selected. Check the highlighted position.
+3. Choose **Move tab** to hold the plate still. The default moves the slotted body. Use **Flip 180°** if needed. Zero protrusion makes the end flush. A positive value projects past the exit.
+4. Check the two total gaps (0.2 mm each here, or 0.1 mm per side). Set **Min. gap** to 0.1 mm and apply. Select the Slot result in the tree to edit the fit. To change which body moves, undo and recreate the mate.
+
+Use single solids and straight, non-square rectangular features. This rigid mate positions existing geometry. **Side limit** defaults to zero and is intended only for measured side protrusions. It does not change the material, compensate kerf or establish a safe press fit. Check a sample first. The preview checks just the selected pair. Run **Interference** on the complete assembly before export.
 
 ## Model view walkthrough
 

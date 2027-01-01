@@ -184,6 +184,9 @@ class Editor(PickPanel):
         self.accept()
 
 def open_editor(w,edit=None,axis=False):
+    if edit and hasattr(edit,'SideLimit'):
+        import slot_mate_ui
+        return slot_mate_ui.show(w,edit)
     if edit:axis=F.axial(edit)
     objects=[] if edit else choices(w,axis)
     if not edit and len(objects)<2:

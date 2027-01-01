@@ -7,6 +7,8 @@ import model as M
 
 
 def settings(mate):
+    if hasattr(mate,'SideLimit'):
+        raise ValueError('Rigid slot mate · motion unavailable / تركيب ثابت بدون حركة')
     if getattr(mate, 'DriveType', ''):
         return mate.DriveType, list(mate.DriveLimits)
     return ('Cylindrical' if F.axial(mate) else 'Slider',
