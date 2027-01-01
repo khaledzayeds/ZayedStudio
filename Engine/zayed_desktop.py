@@ -52,7 +52,7 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    if CM.ours(o):return True
+    if CM.ours(o) or getattr(o,'FollowBase',None):return True
     if RP.ours(o):return True
     if SJ.ours(o):return True
     if FM.ours(o):return True
@@ -248,6 +248,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('Panels from drawing/ألواح من رسم',lambda:panel_import_ui.show(self))
             add('Insert part/إدراج قطعة',lambda:CP.load(self))
             add(motion_ui.MOVE,lambda:motion_ui.open_editor(self))
+            add(motion_ui.LINK,lambda:motion_ui.rigid(self))
             add(motion_ui.LOCK,lambda:motion_ui.open_editor(self,True))
             add('Smart Joinery/تعشيق ذكي',lambda:joint_ui.open_editor(self,visible(self.d)))
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
@@ -457,6 +458,9 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title(f'{joint.Count} × {joint.Width:g} mm   Δ {joint.Clearance:g} mm'))
             if joint.Suppressed:f.addWidget(title(self.t('Suppressed/متوقف')))
             self.button(f,'Edit joint/تعديل الوصلة',lambda:joint_ui.open_editor(self,[],joint),'action')
+        elif getattr(o,'FollowBase',None):
+            f.addWidget(title(o.FollowBase.Label))
+            self.button(f,motion_ui.MOVE,lambda:motion_ui.open_editor(self),'action')
         elif slot_mate.ours(o):
             for obj,sub in FM.links(o):f.addWidget(title(obj.Label+' · '+sub))
             f.addWidget(title(self.t('Gap/خلوص')+f' {o.WidthGap:.4f} × {o.StockGap:.4f} mm'))
@@ -690,7 +694,7 @@ class Studio(W.QMainWindow,ExportActions):
     def editing(self):
         return self.item() if self.editName and self.editName==self.current else None
     def editSketch(self):
-        if CM.ours(self.item()):return motion_ui.open_editor(self)
+        if CM.ours(self.item()) or getattr(self.item(),'FollowBase',None):return motion_ui.open_editor(self)
         if RP.ours(self.item()):return RU.open_panel(self,self.item())
         s=self.item()
         if SJ.ours(s):return joint_ui.open_editor(self,[],SJ.master(s))
@@ -799,7 +803,7 @@ class Studio(W.QMainWindow,ExportActions):
         o=self.d.getObject(n.data(0,Q.UserRole))
         if SJ.ours(o):o=SJ.master(o)
         def supported(f):
-            if CM.ours(f):return True
+            if CM.ours(f) or getattr(f,'FollowBase',None):return True
             if RP.ours(f):return True
             if SJ.ours(f):return True
             if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True

@@ -82,11 +82,10 @@ class Review(Panel):
         self.timer.start(5)
 
     def pairs(self):
-        rows={}
-        for obj in self.parts.values():
-            rows.update(I.components([obj]))
-            yield None,None,0.
-        yield from I.scan(rows)
+        if getattr(self.w,'scanDocument',None) is not self.w.d:
+            self.w.scanDocument=self.w.d
+            self.w.scanCache=I.ScanCache()
+        yield from self.w.scanCache.run(self.parts.values())
 
     def stop(self,message):
         self.w.activity.end(self.job)
@@ -99,23 +98,27 @@ class Review(Panel):
     def preview(self):
         if self.pending is None:return
         end=perf_counter()+.03
+        done=self.progress.value()
         try:
             while perf_counter()<end:
                 a,b,volume=next(self.pending)
-                self.progress.setValue(self.progress.value()+1)
-                self.w.activity.step(self.progress.value(),self.progress.maximum())
+                done+=1
                 if volume<=1e-6:continue
                 i=next((i for i,v in enumerate(self.volumes) if v<volume),len(self.groups))
                 self.volumes.insert(i,volume)
                 self.groups.insert(i,{a,b})
                 self.list.insertItem(i,f'{self.parts[a].Label}\n× {self.parts[b].Label}\n{volume:.6g} mm³')
         except StopIteration:
+            self.progress.setValue(done)
+            self.w.activity.step(done,self.progress.maximum())
             self.stop(self.w.t('Pairs checked/أزواج تم فحصها')+f' {self.progress.value()-self.n} · '+
                       self.w.t('Clashes/تداخلات')+f' {len(self.groups)}')
             return
         except Exception as exc:
             self.stop(self.w.t('Incomplete/فحص غير مكتمل')+' · '+str(exc))
             return
+        self.progress.setValue(done)
+        self.w.activity.step(done,self.progress.maximum())
         self.timer.start(1)
 
     def pick(self,name,point):

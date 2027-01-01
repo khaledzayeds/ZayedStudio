@@ -29,10 +29,11 @@ def validate(mate, kind, limits, angle, travel):
 
 
 def branch(mate):
-    result = [mate]
-    for parent in result:
-        result.extend(child for child in parent.InList if F.ours(child) and child.MateBase[0] == parent)
-    return result
+    import component_motion as motion
+    return motion.branch(mate)
+
+def driven(o):
+    return F.ours(o) and not hasattr(o,'SideLimit')
 
 
 def check(shapes, stationary):
@@ -51,7 +52,11 @@ def session(mate, kind):
     frame, _ = F.reference(*base, F.axial(mate))
     with lab.trial(base[0].Shape, mate.Shape, frame, kind) as doc:
         nodes = {mate: (doc.Follower, doc.Motion)}
+        import component_motion as motion
         for child in branch(mate)[1:]:
+            if not driven(child):
+                nodes[child]=nodes[motion.parent(child)][0],None
+                continue
             parent, _ = F.links(child)
             frame, _ = F.reference(*parent, F.axial(child))
             part = doc.Assembly.newObject('Part::Feature', 'Follower')
@@ -73,10 +78,23 @@ def preview(session, mate, kind, limits, angle, travel, extra=None, fraction=1):
         validate(child, *settings(child), twist, gap)
         commands[child] = twist, gap
     for obj, (_, link) in nodes.items():
+        if link is None:continue
         twist, gap = commands.get(obj, (obj.Twist, obj.Gap))
         lab.seed(link, fraction*(twist-obj.Twist), fraction*(gap-obj.Gap))
     lab.resolve(doc)
-    return [(obj, part.Shape) for obj, (part, _) in nodes.items()]
+    import component_motion as motion
+    result={}
+    for obj,(part,link) in nodes.items():
+        if link is not None:
+            result[obj]=part.Shape
+        else:
+            leader=motion.parent(obj)
+            shift=result[leader].Placement.multiply(leader.Shape.Placement.inverse())
+            import Part
+            shape=Part.makeCompound([obj.Shape]).childShapes()[0]
+            shape.Placement=shift.multiply(shape.Placement)
+            result[obj]=shape
+    return list(result.items())
 
 
 def check_position(shapes, stationary, extra):

@@ -105,6 +105,15 @@ class Canvas(QVTKRenderWindowInteractor):
             if hasattr(o,'Assembly') and o.Name.startswith('Board'):
                 tint=[(.94,.64,.35),(.63,.36,.21),(.99,.81,.51),(.81,.47,.26)][int(o.Name[5:] or 0)%4]
             cached=vector_display.cached(o) if profile else None
+            # Rigid placements keep the same extruded contour. Use the resolved
+            # world frame without exposing a new sketch support on the follower.
+            if not profile and support is not o and getattr(support,'VectorProfile',None):
+                import panel_review
+                try:
+                    spec=panel_review.panel(o)
+                    if spec:cached=vector_display.mesh(*spec)
+                except (ValueError,RuntimeError,AttributeError):
+                    cached=None
             if profile and not profile.VectorFace and not o.VectorCut:
                 import panel_review
                 try:
@@ -160,7 +169,7 @@ class Canvas(QVTKRenderWindowInteractor):
                     self.r.AddActor(line)
                     self.items[line]=o.Name
             paths=[]
-            for e in (() if profile else s.Edges):
+            for e in (() if profile or cached else s.Edges):
                 try:paths.append([tuple(p) for p in e.discretize(Deflection=.12)])
                 except Exception:pass
             if paths:

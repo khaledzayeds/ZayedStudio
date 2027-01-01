@@ -43,7 +43,7 @@ def solve(tip,slot,rim,move_slot=True,flip=False,offset=0.,minimum=0.,press=0.):
     mobile=b if move_slot else a
     if a==b or a.Document!=b.Document or any('Invalid' in o.State or len(o.Shape.Solids)!=1 for o in (a,b)):
         raise ValueError('Choose two single solids • اختار جسمين منفصلين')
-    if getattr(mobile,'AssemblyFixed',False) or F.ours(mobile):
+    if getattr(mobile,'AssemblyFixed',False) or F.ours(mobile) or getattr(mobile,'FollowBase',None):
         raise ValueError('Float or release the moving part first • حرّر القطعة المتحركة الأول')
     end=a.Shape.getElement(ak)
     if len(end.Wires)!=1:raise ValueError('Choose the flat tab tip • اختار نهاية اللسان')

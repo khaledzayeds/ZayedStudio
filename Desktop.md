@@ -1,4 +1,11 @@
-# Zayed Studio · Desktop 0.47
+# Zayed Studio · Desktop 0.48
+
+## Moving connected parts
+
+- Choose **Assembly → Rigid link**. Pick the leader and then a free follower in the viewport. Apply preserves their current relative position and orientation. Repeat with another part to build a chain. Use the visible result when attaching another part. A cycle or a second parent is rejected.
+- Use **Move component** on any member. The arrows and rotation fields move the whole branch from its root. The preview transforms the existing display meshes, including score lines. Apply commits the change in one undo step. **Fix or float** acts on the root. To move only a mounted part relative to its parent, edit its mate. A rigid link has no adjustable travel.
+- **Drive joint** controls a movable mate. Rigid descendants follow along. **Interference** checks the assembled positions. Run it after moving the group, since free placement does not prevent contact with other groups. Unchanged pair results can be reused until a shape or placement changes.
+- **Smart Joinery** creates new tabs and slots on selected geometry. **Slot mate** locates two existing features. **Rigid link** preserves an arrangement without cutting or aligning anything.
 
 ## Assembly → Slot mate
 

@@ -43,18 +43,82 @@ class Motion:
         o.Shape=shape
         o.Placement=shape.Placement
 
+def parent(o):
+    if face_mate.ours(o):return o.MateBase[0]
+    return getattr(o,'FollowBase',None)
+
+def root(o):
+    while parent(o):o=parent(o)
+    return o
+
+def branch(o):
+    nodes=[o]
+    for base in nodes:
+        for child in base.InList:
+            if parent(child)==base and child not in nodes:nodes.append(child)
+    return nodes
+
+def redirect(src,dst):
+    for child in list(src.InList):
+        if parent(child)!=src:continue
+        if face_mate.ours(child):
+            for key in ('MateBase','Rim','UFixed','VFixed'):
+                ref=getattr(child,key,None)
+                if ref and ref[0]==src:setattr(child,key,(dst,ref[1]))
+        else:child.FollowBase=dst
+
+class Follower:
+    def dumps(self):return None
+    def loads(self,state):pass
+    def execute(self,o):
+        base=o.FollowBase
+        src=o.MoveSource
+        if 'Invalid' in base.State or fixed(src):raise ValueError('Check rigid link')
+        shape=Part.makeCompound([src.Shape]).childShapes()[0]
+        delta=base.Shape.Placement.multiply(o.Anchor.inverse())
+        shape.Placement=delta.multiply(shape.Placement)
+        o.Shape=shape
+        o.Placement=shape.Placement
+
+def can_link(base,src):
+    if not base or not src or base.Document!=src.Document or base==src or base in src.InListRecursive:
+        raise ValueError('Choose two independent parts • اختار قطعتين مستقلتين')
+    validate(src)
+    if any(getattr(x,'MoveSource',None)==base or
+           (face_mate.ours(x) and x.MatePart[0]==base) for x in base.InList):
+        raise ValueError('Choose the visible result • اختار نتيجة التركيب')
+
+def link(base,src):
+    can_link(base,src)
+    d=src.Document
+    with M.transaction(d,'Rigid link',src):
+        o=d.addObject('Part::FeaturePython','RigidLink')
+        for kind,key in [('Link','MoveSource'),('Link','FollowBase'),('Placement','Anchor')]:
+            o.addProperty('App::Property'+kind,key,'Assembly')
+        o.Label='Rigid · '+src.Label
+        o.MoveSource=src
+        o.FollowBase=base
+        o.Anchor=base.Shape.Placement
+        o.Proxy=Follower()
+        redirect(src,o)
+        d.recompute()
+        check(o)
+    return o
+
 def validate(o):
     check(o)
     if fixed(o):raise ValueError('Float this part first • حرّر القطعة الأول')
-    if not ours(o) and any(getattr(x,'MoveSource',None)==o or
-            (face_mate.ours(x) and o in (x.MatePart[0],x.MateBase[0])) or
+    if parent(o):raise ValueError("Move the root component")
+    if any(getattr(x,'MoveSource',None)==o or
+            (face_mate.ours(x) and o==x.MatePart[0]) or
             (hasattr(x,'TabEdge') and o in (x.TabEdge[0],x.SlotFace[0])) for x in o.InList):
         raise ValueError('Part used by a joint or mate • راجع علاقات القطعة قبل التحريك')
 
 def apply(o,params):
+    o=root(o)
     validate(o)
     d=o.Document
-    with M.transaction(d,'Move component'):
+    with M.transaction(d,'Move component',o):
         if not ours(o):
             src=o
             o=d.addObject('Part::FeaturePython','ComponentMove')
@@ -64,6 +128,7 @@ def apply(o,params):
             o.MoveSource=src
             o.Label='Move · '+src.Label
             o.Proxy=Motion()
+            redirect(src,o)
         o.Translation=V(*params[:3])
         o.RotationXYZ=V(*params[3:])
         d.recompute()

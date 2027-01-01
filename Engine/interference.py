@@ -28,6 +28,16 @@ def compact(spec,poly):
     solids=[face.extrude(normal(f)*t) for face in panels.V.faces(poly,f).Faces]
     return Part.makeCompound(solids)
 
+def spans(poly,frame,axis):
+    # Extrusion does not change coordinates along the intersection of both planes.
+    from shapely import get_parts
+    direction=frame.inverse().Rotation.multVec(axis)
+    offset=frame.Base.dot(axis)
+    for part in get_parts(poly):
+        if part.geom_type!='Polygon':raise ValueError('Use solid fallback')
+        values=[offset+x*direction.x+y*direction.y for x,y in part.exterior.coords]
+        yield min(values),max(values)
+
 def overlap(a,b):
     if min(min(u,v)-max(x,y) for x,u,y,v in zip(a[0],a[1],b[0],b[1]))<=1e-7:
         return 0.
@@ -50,6 +60,12 @@ def overlap(a,b):
             if x.is_empty:return 0.
             y=trim(b[3],a[3])
             if y.is_empty:return 0.
+            axis=normal(f).cross(normal(g))
+            axis.normalize()
+            left=list(spans(x,f,axis))
+            right=list(spans(y,g,axis))
+            if all(u<j-1e-6 or v<i-1e-6 for i,u in left for j,v in right):
+                return 0.
             first,second=compact(a[3],x),compact(b[3],y)
         except Exception:
             first,second=a[2],b[2]
@@ -72,3 +88,34 @@ def components(objects):
 def scan(rows):
     for left,right in combinations(rows,2):
         yield left,right,overlap(rows[left],rows[right])
+
+
+class ScanCache:
+    """Reuse exact pair results while the underlying located BReps are unchanged."""
+    def __init__(self):
+        self.rows={}
+        self.results={}
+
+    def run(self,objects):
+        rows={}
+        changed=set()
+        for obj in objects:
+            name=obj.Name
+            old=self.rows.get(name)
+            if old and 'Invalid' not in obj.State and old[2].isSame(obj.Shape):
+                rows[name]=old
+            else:
+                changed.add(name)
+                rows.update(components([obj]))
+            yield None,None,0.
+        results={}
+        for pair in combinations(rows,2):
+            a,b=pair
+            if a not in changed and b not in changed and pair in self.results:
+                volume=self.results[pair]
+            else:
+                volume=overlap(rows[a],rows[b])
+            results[pair]=volume
+            yield a,b,volume
+        # Publish only complete scans. A stopped scan cannot poison the cache.
+        self.rows,self.results=rows,results

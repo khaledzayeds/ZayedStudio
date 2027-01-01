@@ -3,6 +3,7 @@ from PySide6 import QtWidgets as W,QtCore as C
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from feature_panel import PickPanel
 import component_motion as M
+from studio_activity import busy
 
 MOVE='Move component/تحريك قطعة'
 LOCK='Fix or float/تثبيت أو تحرير'
@@ -57,15 +58,22 @@ class Editor(PickPanel):
 
     def choose(self,*_):
         self.obj=self.objects[self.parts.currentIndex()]
+        self.members={x.Name for x in M.branch(self.obj)}
         self.center=(self.obj.MoveSource if M.ours(self.obj) else self.obj).Shape.BoundBox.Center
         if self.lock:
             self.pin.setChecked(not M.fixed(self.obj))
             self.preview()
-        else:self.setValues(M.values(self.obj))
+        else:
+            values=M.values(self.obj)
+            self.inverse=M.shift(self.center,values).inverse()
+            self.actors=[item for item,name in self.input.items.items() if name in self.members]
+            self.setValues(values)
 
     def pick(self,name,point):
+        if not name:return
+        selected=M.root(self.w.d.getObject(name))
         for i,obj in enumerate(self.objects):
-            if obj.Name==name:
+            if obj==selected:
                 self.parts.setCurrentIndex(i)
                 return
         self.info.setText(self.w.t('Choose a free solid/اختار قطعة حرة'))
@@ -84,12 +92,11 @@ class Editor(PickPanel):
         M.validate(obj)
         params=[v.value() for v in self.fields]
         pose=M.shift(self.center,params)
-        change=pose.multiply(M.shift(self.center,M.values(obj)).inverse())
+        change=pose.multiply(self.inverse)
         matrix=vtkMatrix4x4()
         matrix.DeepCopy(change.toMatrix().A)
         # Transform already tessellated actors, including the score overlay.
-        for item,name in self.input.items.items():
-            if name!=obj.Name:continue
+        for item in self.actors:
             self.changedActors.append((item,item.GetUserMatrix()))
             item.SetUserMatrix(matrix)
         p=pose.multVec(self.center)
@@ -97,8 +104,9 @@ class Editor(PickPanel):
         self.dimension(p,'X',self.fields[0],105,70)
         self.dimension(p,'Y',self.fields[1],-105,70)
         self.dimension(p,'Z',self.fields[2],100,-70)
-        self.info.setText(self.w.t('Free placement • collisions unchecked/تحريك حر • بدون فحص التداخل'))
+        self.info.setText(str(len(self.members))+' · '+self.w.t('Free placement • collisions unchecked/تحريك حر • بدون فحص التداخل'))
 
+    @busy('Moving assembly/تحريك التجميع')
     def commit(self):
         if self.lock:
             M.pin(self.obj,self.pin.isChecked())
@@ -108,13 +116,57 @@ class Editor(PickPanel):
 
 def open_editor(w,lock=False):
     if w.editing() or w.pencil.active:raise ValueError(w.t('Finish sketch first/أنهِ الاسكتش أولًا'))
-    objects=[o for o in w.visible_objects(w.d) if not M.face_mate.ours(o) and len(o.Shape.Solids)==1]
+    objects=[o for o in w.visible_objects(w.d) if not M.parent(o) and len(o.Shape.Solids)==1]
     if not objects:raise ValueError(w.t('Select a free component/اختار قطعة حرة'))
-    if M.ours(w.item()) and w.item() not in objects:
+    selected=M.root(w.item()) if w.item() else None
+    if M.ours(selected) and selected not in objects:
         raise ValueError(w.t('Edit the downstream mate or joint/عدّل علاقة التركيب أو التعشيق التابعة للقطعة'))
     w.v.highlightFace()
-    dlg=Editor(w,objects,w.item(),lock)
+    dlg=Editor(w,objects,selected,lock)
     if dlg.exec():
         w.changed(dlg.result)
         w.ribbon(6)
         w.v.view('fit')
+
+LINK='Rigid link/ربط ثابت'
+
+class LinkPanel(PickPanel):
+    def __init__(self,w):
+        super().__init__(w)
+        lay=self.setup(LINK)
+        self.hint=w.t('Pick the leader, then the part that follows it/اختار القطعة القائدة ثم القطعة التابعة')
+        self.refs=[None,None]
+        self.labels=[]
+        for title in ('Leader/القائد','Follower/التابع'):
+            self.selector(lay,title)
+            label=W.QLabel('—')
+            label.setWordWrap(True)
+            self.labels.append(label)
+            lay.addWidget(label)
+
+    def pick(self,name,point):
+        if not name:return
+        o=self.w.d.getObject(name)
+        self.refs[self.active]=o
+        self.labels[self.active].setText(o.Label)
+        self.activate(1-self.active)
+        self.preview()
+
+    def render(self):
+        if not all(self.refs):raise ValueError(self.hint)
+        M.can_link(*self.refs)
+        for i,obj in enumerate(self.refs):self.markShape(obj.Shape,i)
+        self.info.setText(self.w.t('Keeps current spacing and orientation/يحافظ على المسافة والاتجاه الحاليين'))
+
+    @busy('Linking parts/ربط القطع')
+    def commit(self):
+        self.result=M.link(*self.refs)
+        self.accept()
+
+def rigid(w):
+    if w.editing() or w.pencil.active:raise ValueError(w.t('Finish sketch first/أنهِ الاسكتش أولًا'))
+    w.v.highlightFace()
+    dlg=LinkPanel(w)
+    if dlg.exec():
+        w.changed(dlg.result)
+        w.ribbon(6)

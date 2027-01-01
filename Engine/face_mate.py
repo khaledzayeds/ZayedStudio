@@ -65,6 +65,7 @@ def guided_offsets(fixed,mobile,dest,src,turn,values,pairs):
 def pose(base,part,values,normals=None,concentric=False,flip=False,pairs=None):
     fixed,a=base
     mobile,b=part
+    if getattr(mobile,'FollowBase',None):raise ValueError('Release the rigid link first • حرّر الربط الثابت أولًا')
     if getattr(mobile,'AssemblyFixed',False):
         raise ValueError('Float the moving part first • حرّر القطعة المتحركة الأول')
     if fixed==mobile or fixed.Document!=mobile.Document:

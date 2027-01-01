@@ -14,8 +14,9 @@ class Drive(PickPanel):
         self.w, self.mate = w, mate
         self.session = ExitStack()
         self.doc = None
-        self.targets = D.branch(mate)
-        self.stationary = [o for o in w.visible_objects(w.d) if o not in self.targets and o.Shape.Solids]
+        moving = D.branch(mate)
+        self.targets = [o for o in moving if D.driven(o)]
+        self.stationary = [o for o in w.visible_objects(w.d) if o not in moving and o.Shape.Solids]
         t = w.t
         layout=self.setup('Drive joint/تحريك المفصل')
         layout.addWidget(W.QLabel(mate.Label))
@@ -150,7 +151,7 @@ class Drive(PickPanel):
 
 def show(w):
     mate = w.item()
-    if not F.ours(mate):
+    if not D.driven(mate):
         raise ValueError(w.t('Select a mate in the tree/اختار علاقة تركيب من الشجرة'))
     if w.v.mode or w.v.solidPreview or w.pencil.active:
         raise ValueError(w.t('Finish the current tool first/أنه العملية الحالية أولاً'))

@@ -92,4 +92,11 @@ else:
     raise AssertionError('Lock bypass')
 move(d.FaceMate,'Slider',0,1)
 assert abs(d.FaceMate.Shape.BoundBox.ZMax-41)<1e-5
+# A rigid descendant must participate in the preview and committed motion.
+import component_motion as CM
+pin=d.addObject('Part::Feature','Pin')
+pin.Shape=Part.makeBox(1,1,1,A.Vector(50,50,41))
+child=CM.link(d.FaceMate,pin)
+move(d.FaceMate,'Slider',0,2)
+assert abs(child.Shape.BoundBox.ZMax-43)<1e-5
 print('PASS END')
