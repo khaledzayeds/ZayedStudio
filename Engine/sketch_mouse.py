@@ -61,10 +61,13 @@ class Pencil(C.QObject):
         if self.active:self.v.setFocus()
     def tol(self):
         return self.v.cam.GetParallelScale()*2/max(1,self.v.height())
-    def snapped(self,pos):
+    def snapped(self,pos,modifiers=None):
         self.guides=[]
         pt=self.v.point(pos);eps=9*self.tol()
-        if not self.snap or W.QApplication.keyboardModifiers() & Q.AltModifier:return pt,''
+        if modifiers is None:modifiers=W.QApplication.keyboardModifiers()
+        if not self.snap or modifiers & Q.AltModifier:return pt,''
+        if modifiers & Q.ShiftModifier:
+            return tuple(round(v,0) for v in pt),self.w.t('1 mm grid/شبكة 1 مم')
         targets=[((0.,0.),'Origin/الأصل')]+[(p,'Vertex/رأس') for p in self.external]
         key=(self.tip,len(self.segs))
         if self.snapKey!=key:
@@ -159,11 +162,11 @@ class Pencil(C.QObject):
                         tip+='   %.2f mm'%math.dist(self.tip,p)
                 except ValueError:pass
             tip+='    '+label+'    X %.1f   Y %.1f'%(x,y)
-        self.message(tip+'    •    '+self.w.t('Backspace undo   ·   Enter finish/تراجع Backspace    ·    إنهاء Enter'))
+        self.message(tip+'    •    '+self.w.t('Shift 1 mm · Backspace undo · Enter finish/Shift ١ مم · تراجع Backspace · إنهاء Enter'))
         self.v.draw()
-    def click(self,pos):
+    def click(self,pos,modifiers=None):
         if self.tool in EDIT:return self.edit(pos)
-        pt,label=self.snapped(pos)
+        pt,label=self.snapped(pos,modifiers)
         if self.tool in SS.CURVES:
             if self.knots and math.dist(self.knots[-1],pt)<.001:return
             if pt==self.first and len(self.knots)<3:return
@@ -399,7 +402,7 @@ class Pencil(C.QObject):
             else:self.update(e.position())
             return True
         if t==E.MouseButtonPress:
-            if e.button()==Q.LeftButton:self.w.run(lambda:self.click(e.position()))
+            if e.button()==Q.LeftButton:self.w.run(lambda:self.click(e.position(),e.modifiers()))
             elif e.button()==Q.RightButton:self.back()
             return True
         if t in (E.MouseButtonRelease,E.MouseButtonDblClick):return True

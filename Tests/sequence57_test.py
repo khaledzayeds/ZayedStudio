@@ -20,11 +20,28 @@ def run(w):
         panel=w.edgeEditor
         assert len(panel.order)==n,(path,n,panel.order)
         print(path.name,panel.info.text(),flush=True)
+        before=list(panel.order)
+        panel.check.click()
+        panel.check.click()
+        assert panel.job is None and panel.order==before
+        panel.check.click()
+        for _ in range(1500):
+            if panel.job is None:break
+            T.qWait(100)
+        print(path.name,panel.info.text(),flush=True)
+        assert panel.refined and panel.job is None
+        assert sum(k=='?' for _,k in panel.order)<={6:0,11:8,22:16}[n]
+        if panel.order[0][1]=='?':assert '+Z' in panel.steps.item(0).toolTip()
         panel.slider.setValue(0)
         panel.play.click()
-        T.qWait(500)
-        assert panel.slider.value()>0
+        for _ in range(100):
+            T.qWait(50)
+            if panel.slider.value()>=3:break
+        assert panel.slider.value()>=3
         panel.play.click()
+        paused=panel.slider.value()
+        T.qWait(180)
+        assert panel.slider.value()==paused
         panel.reorder(1)
         assert panel.manual
         panel.slider.setValue(panel.slider.maximum())
@@ -43,7 +60,7 @@ def run(w):
             T.qWait(100)
         print(path.name,review.info.text(),flush=True)
         assert review.pending is None and 'Pairs checked' in review.info.text()
-        if n in (6,22):assert not review.groups
+        assert not review.groups
         review.reject()
         w.dirty=False
     print('PASS END')

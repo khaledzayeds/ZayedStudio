@@ -3,6 +3,7 @@ from PySide6 import QtWidgets as W,QtCore as C
 from feature_panel import Panel
 import FreeCAD as A
 import model as M
+import time
 
 DIRECTIONS=('+Z','−Z','+X','−X','+Y','−Y')
 def unit(label):
@@ -63,7 +64,7 @@ class Sequence(Panel):
         self.order=saved or plan(self.parts.values())
         self.spans=distances(self.parts.values())
         self.old={a:(a.GetPosition(),a.GetVisibility()) for a in self.input.items}
-        self.hint=w.t('Box clearance only · ? requires manual path review/فحص حدود فقط · علامة ؟ تحتاج مراجعة مسار يدوية')
+        self.hint=w.t('? needs review · Refine checks straight paths on a mesh/؟ تحتاج مراجعة · التدقيق يفحص مسارات مستقيمة على شبكة تقريبية')
         lay=W.QVBoxLayout(self)
         self.info=W.QLabel()
         self.info.setWordWrap(True)
@@ -73,8 +74,8 @@ class Sequence(Panel):
         self.steps.currentRowChanged.connect(self.select)
         row=W.QHBoxLayout()
         lay.addLayout(row)
-        w.button(row,'↑',lambda:self.reorder(-1))
-        w.button(row,'↓',lambda:self.reorder(1))
+        self.up=w.button(row,'↑',lambda:self.reorder(-1))
+        self.down=w.button(row,'↓',lambda:self.reorder(1))
         self.direction=W.QComboBox()
         self.direction.addItems(['?',*DIRECTIONS])
         self.direction.activated.connect(self.change)
@@ -84,13 +85,60 @@ class Sequence(Panel):
         self.slider.valueChanged.connect(self.display)
         lay.addWidget(self.slider)
         self.play=w.button(lay,'Play · Pause/تشغيل · إيقاف',self.toggle)
-        w.button(lay,'Save order/حفظ الترتيب',self.saveOrder)
-        w.button(lay,'Recalculate/إعادة الحساب',self.resetOrder)
+        self.saveButton=w.button(lay,'Save order/حفظ الترتيب',self.saveOrder)
+        self.resetButton=w.button(lay,'Recalculate/إعادة الحساب',self.resetOrder)
+        self.job=None
+        self.refined=False
+        self.conflicts={}
+        self.scan=C.QTimer(self)
+        self.scan.timeout.connect(self.advance)
+        self.check=w.button(lay,'Refine by shape/تدقيق بالشكل',self.refine)
         w.button(lay,'Close/إغلاق',self.reject)
         self.manual=bool(saved)
+        self.timer.setSingleShot(False)
         self.timer.setInterval(60)
         self.mount()
         self.updateList(0)
+    def scanning(self,active):
+        for item in (self.up,self.down,self.direction,self.saveButton,self.resetButton,self.play,self.steps,self.slider):
+            item.setEnabled(not active)
+        self.check.setText(self.w.t('Stop check/وقف الفحص' if active else 'Refine by shape/تدقيق بالشكل'))
+        if not active:
+            self.scan.stop()
+            self.job=None
+
+    def refine(self):
+        self.timer.stop()
+        if self.job is not None:
+            self.scanning(False)
+            self.info.setText(self.w.t('Stopped · order unchanged/توقف الفحص · الترتيب لم يتغير'))
+            return
+        import sweep_paths
+        self.pendingConflicts={}
+        self.job=sweep_paths.refine({n:o.Shape for n,o in self.parts.items()},self.pendingConflicts)
+        self.started=time.monotonic()
+        self.scanning(True)
+        self.scan.start(12)
+
+    def advance(self):
+        if self.job is None:return
+        start=time.monotonic()
+        self.info.setText(self.w.t('Checking mesh/فحص الشكل')+f' · {start-self.started:.1f} s')
+        try:
+            while time.monotonic()-start<.022:
+                result=next(self.job)
+                if result is None:continue
+                self.scanning(False)
+                self.order=result
+                self.manual=False
+                self.refined=True
+                self.conflicts=self.pendingConflicts
+                self.updateList(0)
+                return
+        except Exception as exc:
+            self.scanning(False)
+            self.info.setText(self.w.t('Review failed/فشل الفحص')+' · '+str(exc))
+
     def saveOrder(self):
         self.timer.stop()
         save(self.w.d,self.order)
@@ -98,16 +146,24 @@ class Sequence(Panel):
         self.w.caption()
         self.info.setText(self.w.t('Order recorded · save the document/سُجل الترتيب · احفظ الملف'))
     def resetOrder(self):
+        self.refined=False
         self.order=plan(self.parts.values())
         self.manual=False
         self.updateList(0)
     def updateList(self,index):
         with C.QSignalBlocker(self.steps):
             self.steps.clear()
-            for i,(key,axis) in enumerate(self.order,1):self.steps.addItem(f'{i:02} · {axis} · '+self.parts[key].Label)
+            for i,(key,axis) in enumerate(self.order,1):
+                self.steps.addItem(f'{i:02} · {axis} · '+self.parts[key].Label)
+                if self.refined and not self.manual and axis=='?':
+                    lines=[self.w.t('Possible blockers/عوائق محتملة')]
+                    for k in DIRECTIONS:
+                        name=self.conflicts.get((key,k))
+                        if name:lines.append(k+' · '+self.parts[name].Label)
+                    self.steps.item(i-1).setToolTip('\n'.join(lines))
         self.steps.setCurrentRow(index)
         self.info.setText(self.w.t('Manual order · unverified/ترتيب يدوي غير مفحوص') if self.manual else
-                          self.w.t('Box check · unresolved/فحص الحدود · غير محسوم')+' '+str(sum(k=='?' for _,k in self.order)))
+                          self.w.t('Mesh estimate · unresolved/تقدير تقريبي · غير محسوم' if self.refined else 'Box check · unresolved/فحص الحدود · غير محسوم')+' '+str(sum(k=='?' for _,k in self.order)))
         self.display()
     def reorder(self,delta):
         i=self.steps.currentRow()
@@ -150,10 +206,13 @@ class Sequence(Panel):
         self.direction.setCurrentText(self.order[current][1])
         self.input.draw()
     def pick(self,name,point):
+        if self.job is not None:return
         for i,(key,_) in enumerate(self.order):
             if name==key:self.steps.setCurrentRow(i)
     def reject(self):
         if not self.ready:return
+        self.scanning(False)
+        self.timer.stop()
         for actor,(pos,visible) in self.old.items():
             actor.SetPosition(*pos)
             actor.SetVisibility(visible)
