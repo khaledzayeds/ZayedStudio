@@ -136,7 +136,7 @@ def dimensions(o):
         for i,c in enumerate(o.Constraints):
             if c.Type not in ('Distance','DistanceX','DistanceY','Radius','Diameter','Angle','AngleViaPoint','Weight'):continue
             if not o.getDriving(i):continue
-            if any(k in ('Constraints[%d]'%i,'Constraints.'+c.Name) for k,v in o.ExpressionEngine):continue
+            if any(k.lstrip('.') in ('Constraints[%d]'%i,'Constraints.'+c.Name) for k,v in o.ExpressionEngine):continue
             angle=c.Type.startswith('Angle')
             yield i,c.Name or (c.Type+' '+str(i+1)),math.degrees(c.Value) if angle else c.Value,angle
         if not o.FullyConstrained:

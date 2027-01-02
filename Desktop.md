@@ -1,4 +1,12 @@
-# Zayed Studio · Desktop 0.54
+# Zayed Studio · Desktop 0.55
+
+## Linking an assembled model
+
+Open an FCStd project normally or drop one onto Start-Zayed-Studio.cmd. In Assembly → Link dimensions choose Driver and Target on different features. Set Scale and Offset in mm, review the predicted target and apply. Edit the driver to change a linked target. Select the target and check Remove expression to detach it. Check the displayed formula before removing an existing expression.
+
+For panels already in position, use Assembly → Mate faces. Select two opposing flat faces and click Keep position. Review the U and V references, gap and rotation before applying. A unique flush outer side along an axis becomes a guide. Other axes keep their center-relative offsets. Opposing surfaces need not touch. Use Interference to check the entire assembly after edits.
+
+The six-panel training file uses seven dimensional expressions and five face mates. Adjust Width and Height of the Base sketch. Wall height, roof gap and thickness allowances are fixed in this example.
 
 ## Send to Assembly
 

@@ -172,4 +172,8 @@ class Review(Panel):
 
 def show(w,explode=False):
     if w.v.mode or w.pencil.active:raise ValueError(w.t('Finish sketch first/أنه الرسم الأول'))
-    Review(w,w.visible_objects(w.d)).start(explode)
+    objects=w.visible_objects(w.d)
+    if not any(o.Shape.Solids for o in objects):
+        w.statusBar().showMessage(w.t('Open a model or extrude a sketch first/افتح مجسم أو اعمل بثق لاسكتش الأول'),6000)
+        return
+    Review(w,objects).start(explode)

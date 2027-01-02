@@ -39,6 +39,8 @@ class Editor(PickPanel):
         if not edit and w.face and selected in objects and not axis:self.activate(1)
         self.pairs=[list(p) for p in F.guides(edit)]
         if not axis:
+            self.capture=w.button(lay,'Keep position/حفظ الوضع الحالي',self.keep)
+            self.capture.setToolTip(t('Detect flush side references from opposing faces/تحديد المراجع الجانبية المتطابقة من وجهين متقابلين'))
             for j,axisName in enumerate('UV'):
                 row=W.QHBoxLayout()
                 lay.addLayout(row)
@@ -63,6 +65,17 @@ class Editor(PickPanel):
             lay.addWidget(self.flip)
             self.flip.setChecked(bool(edit and edit.ReverseAxis))
             self.flip.toggled.connect(self.preview)
+    def keep(self):
+        try:values,pairs=F.capture(*self.args()[:2])
+        except (ValueError,RuntimeError) as exc:
+            self.apply.setEnabled(False)
+            self.info.setText(str(exc))
+            return
+        self.pairs=[list(p) for p in pairs]
+        for j in range(2):self.updatePair(j)
+        for field,value in zip(self.values,values):
+            with C.QSignalBlocker(field):field.setValue(value)
+        self.preview()
     def obj(self,i):return self.w.d.getObject(self.parts[i].currentData())
     def updatePair(self,j):
         for i,role in enumerate(('Fixed/ثابت','Moving/متحرك')):

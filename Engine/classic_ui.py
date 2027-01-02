@@ -223,7 +223,7 @@ def shell(w,example):
     w.search.setPlaceholderText(w.t('Filter tree/تصفية الشجرة'))
     logo=W.QLabel('Z   Zayed Studio')
     logo.setStyleSheet('font:bold 17px Segoe UI;color:#43e1c2;padding:0 9px')
-    logo.setToolTip('Zayed Studio 0.54')
+    logo.setToolTip('Zayed Studio 0.55')
     w.head.addWidget(logo)
     menu=W.QMenuBar();menu.setNativeMenuBar(False);menu.setFixedWidth(264)
     for label,items in [

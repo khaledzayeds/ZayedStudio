@@ -94,6 +94,45 @@ def pose(base,part,values,normals=None,concentric=False,flip=False,pairs=None):
             raise ValueError('Parts overlap • القطعتين متداخلتين')
     return result
 
+def capture(base,part):
+    """Recover a planar mate from two facing surfaces in their assembled pose."""
+    import math
+    fixed,a=base
+    mobile,b=part
+    dest,_=reference(fixed,a)
+    src,_=reference(mobile,b)
+    relative=dest.inverse().multiply(src)
+    if (relative.Rotation.multVec(V(0,0,1))+V(0,0,1)).Length>1e-8:
+        raise ValueError('Select opposing faces • اختار وجهين متقابلين')
+    u,v,gap=relative.Base
+    if gap < -1e-7:raise ValueError('Faces cross • راجع اتجاه الوجهين')
+    x=relative.Rotation.multVec(V(1,0,0))
+    angle=math.degrees(math.atan2(x.y,x.x))
+    values=[u,v,max(0,gap),angle]
+    pairs=[('',''),('','')]
+    # Prefer a unique flush outside boundary. Symmetric faces stay centered.
+    for i in range(2):
+        axis=dest.Rotation.multVec(V(1-i,i,0))
+        options=[]
+        for sign in (-1,1):
+            keys=[]
+            for obj in (fixed,mobile):
+                end=max(p.Point.dot(axis)*sign for p in obj.Shape.Vertexes)
+                matches=[('Face'+str(j),f.CenterOfMass.dot(axis)) for j,f in enumerate(obj.Shape.Faces,1)
+                         if isinstance(f.Surface,Part.Plane) and sign*f.normalAt(0,0).dot(axis)>1-1e-9
+                         and abs(sign*f.CenterOfMass.dot(axis)-end)<1e-7]
+                if len(matches)==1:keys.append(matches[0])
+            if len(keys)==2 and abs(keys[0][1]-keys[1][1])<1e-7:
+                options.append(tuple(k for k,_ in keys))
+        if len(options)==1:
+            pairs[i]=options[0]
+            values[i]=0.
+    result=pose(base,part,values,pairs=pairs)
+    change=result.Placement.multiply(mobile.Shape.Placement.inverse())
+    if change.Base.Length>1e-6 or not change.Rotation.isSame(A.Rotation(),1e-7):
+        raise ValueError('Check side references • راجع المراجع الجانبية')
+    return values,pairs
+
 def links(o):
     return [(ref[0],ref[1][0]) for ref in (o.MateBase,o.MatePart)]
 

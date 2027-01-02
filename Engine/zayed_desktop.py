@@ -316,6 +316,8 @@ class Studio(W.QMainWindow,ExportActions):
             add('STEP',lambda:self.export('STEP'))
         if i==6:
             import assembly_review
+            import dimension_link
+            add('Link dimensions/ربط الأبعاد',lambda:dimension_link.editor(self))
             import joint_preview
             import panel_import_ui
             add('Panels from drawing/ألواح من رسم',lambda:panel_import_ui.show(self))
@@ -1088,6 +1090,10 @@ def main(test=False):
         try:
             w.new()
             w.ribbon(0)
+            if not test and len(sys.argv)==2 and sys.argv[1]:
+                project=Path(sys.argv[1])
+                if project.suffix.lower()=='.fcstd':
+                    w.run(lambda:w.load(project))
             w.v.view('iso')
             w.setEnabled(True)
             print('READY',w.windowTitle(),w.size(),w.v.size(),w.isVisible(),flush=True)

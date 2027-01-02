@@ -30,10 +30,10 @@ RESERVED={
  8:'Bend allowance|Bend table|Bend relief|Corner relief|Flat pattern DXF',
  14:'Minimum distance|Wall thickness|Draft analysis|Zebra stripes'}
 # Reuse the same command factories across contexts instead of cloning geometry.
-LINKS={18:(6,'Mate faces|Slot mate|Concentric|Rigid link'),19:(6,'Smart Joinery|Slot mate|Add panel'),
+LINKS={18:(6,'Mate faces|Link dimensions|Slot mate|Concentric|Rigid link'),19:(6,'Smart Joinery|Slot mate|Add panel'),
        20:(6,'Drive joint|Joint preview|Interference|Explode'),26:(5,'Prepare for laser'),
        29:(5,'Prepare for laser|DXF'),31:(4,'Cost')}
 PRIORITY={1:'Sketch|Line|Rectangle|Circle|Arc|Spline|Bezier|Smart Dimension|Trim|Offset|Mirror|Linear Pattern|Circular Pattern|Relations|Picture|Normal|Snap|Finish|Cancel',
           0:'Extrude|Cut|Revolve|Sweep|Loft|Fillet|Chamfer|Shell|Draft|Linear pattern|Mirror|Reference plane|Wood Base',
-          6:'Insert part|Move component|Mate faces|Slot mate|Concentric|Rigid link|Fix or float|Smart Joinery|Interference|Explode',
+          6:'Insert part|Move component|Mate faces|Link dimensions|Slot mate|Concentric|Rigid link|Fix or float|Smart Joinery|Interference|Explode',
           4:'Wood Base|Wood Bend|Add bend|Living Hinges|Fold|Unfold|Fold study|Hinge lab'}

@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set "PROJECT=%~f1"
 cd /d "%~dp0"
 for /d %%D in ("P1\cad\*") do if exist "%%~fD\bin\pythonw.exe" if exist "%%~fD\bin\FreeCAD.pyd" set "CAD=%%~fD"
 if not defined CAD for /d %%D in ("P1\cad\*") do if exist "%%~fD\bin\pythonw.exe" set "CAD=%%~fD"
@@ -20,5 +21,5 @@ set "TEMP=%FREECAD_USER_HOME%\temp"
 if not exist "%TEMP%\" mkdir "%TEMP%" || exit /b 1
 set "TMP=%TEMP%"
 set "TMPDIR=%TEMP%"
-start "Zayed Studio" "%CAD%\bin\pythonw.exe" "%CD%\Studio.pyw"
+start "Zayed Studio" "%CAD%\bin\pythonw.exe" "%CD%\Studio.pyw" "%PROJECT%"
 endlocal
