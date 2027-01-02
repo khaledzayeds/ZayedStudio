@@ -120,6 +120,8 @@ def placeholder(w,name):
 
 def run_key(w,index,key):
     w.ribbon(index)
+    if key=='Arrange':return w.rowTools[5,'Prepare for laser'].click()
+    if key=='Send to Assembly':return w.send[0].click()
     b=w.buttons.get(key)
     if b:
         b.click()
@@ -138,15 +140,19 @@ def bar_button(w,layout,label,key,fn=None,xy=None):
 
 def search(w):
     lookup={}
-    for index in (0,1,2,3,4,5,6,7,8,14):
+    for index in dict.fromkeys([0,1,2,3,5,6,4,7,8,14,17]):
         for name,(label,_) in w.commandSpecs(index).items():
             lookup.setdefault(name,(index,name))
-            if '/' in label:lookup.setdefault(label.split('/',1)[1],(index,name))
+            for title in (label,stage_row.SHORT.get(name,''),UI.SHORT.get(name,'')):
+                for alias in title.split('/',1):
+                    if alias:lookup.setdefault(alias,(index,name))
+    for alias in ('Arrange','توزيع'):lookup[alias]=(26,'Arrange')
+    for alias in ('Send to Assembly','إرسال للتجميع'):lookup[alias]=(0,'Send to Assembly')
     lookup['Bezier 3D']=(2,'Bezier')
     lookup.update({'Sketch Picture':(1,'Picture'),'Tab and Slot':(8,'Smart Joinery'),
                    'Extruded Cut':(0,'Cut'),'Extruded Boss/Base':(0,'Extrude')})
     field=W.QLineEdit();w.commandSearch=field
-    field.setFixedSize(278,28)
+    field.setFixedSize(278 if w.screen().availableGeometry().width()>=1250 else 180,28)
     field.addAction(icon('Search'),W.QLineEdit.LeadingPosition)
     complete=W.QCompleter(sorted(lookup),field)
     complete.setCaseSensitivity(Q.CaseInsensitive);complete.setFilterMode(Q.MatchContains)
@@ -165,11 +171,12 @@ def search(w):
 
 def shell(w,example):
     w.search.setPlaceholderText(w.t('Filter tree/تصفية الشجرة'))
-    logo=W.QLabel('Z   Zayed Studio')
+    compact=w.screen().availableGeometry().width()<1250
+    logo=W.QLabel('Z' if compact else 'Z   Zayed Studio')
     logo.setStyleSheet('font:bold 17px Segoe UI;color:#43e1c2;padding:0 9px')
-    logo.setToolTip('Zayed Studio 0.56 · 1')
+    logo.setToolTip('Zayed Studio 0.56 · 2')
     w.head.addWidget(logo)
-    menu=W.QMenuBar();menu.setNativeMenuBar(False);menu.setFixedWidth(224)
+    menu=W.QMenuBar();menu.setNativeMenuBar(False);w.mainMenu=menu
     for label,items in [
         ('File/ملف',[('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save As/حفظ باسم',lambda:w.save(True)),('Export/تصدير',lambda:w.ribbon(5))]),
         ('Edit/تحرير',[('Undo/تراجع',lambda:w.history(False)),('Redo/إعادة',lambda:w.history(True)),('Delete/مسح',w.deleteFeature)]),
@@ -178,11 +185,13 @@ def shell(w,example):
         ('Window/نافذة',[('Panels/لوحات',w.panels),('AR · EN',w.language),('Loft example/مثال',example)])]:
         m=menu.addMenu(w.t(label))
         for title,fn in items:m.addAction(w.t(title),lambda checked=False,fn=fn:w.run(fn))
+    menu.ensurePolished()
+    menu.setFixedWidth(sum(menu.fontMetrics().horizontalAdvance(a.text())+18 for a in menu.actions())+6)
     w.head.addWidget(menu)
     for label,fn,x in [('New/جديد',w.new,481),('Open/فتح',w.open,525),
                        ('Save/حفظ',w.save,569),('Undo/تراجع',lambda:w.history(False),657),
                        ('Redo/إعادة',lambda:w.history(True),703)]:
-        bar_button(w,w.head,label,label.split('/')[0],fn,(x,18))
+        if not compact:bar_button(w,w.head,label,label.split('/')[0],fn,(x,18))
     w.fileTitle=W.QLabel();w.fileTitle.setAlignment(Q.AlignCenter)
     w.fileTitle.setMinimumWidth(48);w.head.addWidget(w.fileTitle);w.head.addStretch()
     if w.d:w.caption()
@@ -205,6 +214,9 @@ def shell(w,example):
             for n in names:group.addAction(icon(n,missing=True),n).setEnabled(False)
     w.roadmap.setMenu(future)
     w.roadmap.setPopupMode(W.QToolButton.InstantPopup)
+    policy=w.roadmap.sizePolicy()
+    policy.setRetainSizeWhenHidden(True)
+    w.roadmap.setSizePolicy(policy)
     w.head.addWidget(w.roadmap)
     w.upcoming.toggled.connect(w.roadmap.setVisible)
     w.roadmap.hide()
@@ -216,6 +228,7 @@ def shell(w,example):
         index=0 if num=='1' else ids[0]
         b=w.button(w.utility,label,lambda i=index:w.ribbon(1 if i==0 and w.editing() else i),'space')
         if num:b.setText(num+'   '+w.t(label))
+        else:b.setStyleSheet('color:#91a4b3')
         b.setCheckable(True);b.setFixedHeight(34);w.spaces.append(b)
     w.utility.addStretch()
     import send_ui
@@ -246,7 +259,7 @@ def shell(w,example):
     w.managerPage(w.pages.currentWidget()!=w.outline)
     w.manager.addStretch()
     w.macros.parentWidget().hide()
-    w.foot.parentWidget().hide()
+    w.foot.parentWidget().show()
     w.units.setText(w.t('Editing Part                 MMGS/تحرير الجزء                 مم')+'     ')
 
 def references(w):

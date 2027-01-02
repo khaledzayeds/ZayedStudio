@@ -43,7 +43,7 @@ class Layout(W.QDialog):
         lay.addWidget(self.view,1)
         self.info=W.QLabel()
         lay.addWidget(self.info)
-        footer=W.QHBoxLayout()
+        self.footer=footer=W.QHBoxLayout()
         lay.addLayout(footer)
         self.build=w.button(footer,'Arrange/توزيع',self.arrange,'action')
         self.outputs=[w.button(footer,ext.upper(),lambda ext=ext:self.export(ext)) for ext in ('dxf','svg')]
@@ -58,6 +58,7 @@ class Layout(W.QDialog):
         self.parts.setEnabled(False)
         self.scene.clear()
         self.placed=[]
+        if hasattr(self,'nextStep'):self.nextStep.setEnabled(False)
         for b in self.outputs:b.setEnabled(False)
         self.info.setText(self.w.t('Flat plates · Artwork engraving in blue · Kerf affects cuts only/ألواح مسطحة · نقش الزخرفة بالأزرق · التعويض للقص فقط'))
 
@@ -105,6 +106,7 @@ class Layout(W.QDialog):
             self.parts.setEnabled(True)
             self.info.setText(self.w.t('Parts/قطع')+f'  {len(self.placed)}   ·   '+self.w.t('Contours/مسارات')+
                               f'  CUT {sum(len(p[1]) for p in self.placed)}   ·   ENGRAVE {sum(len(p[1].marks) for p in self.placed)}   ·   '+self.w.t('Kerf/عرض القطع')+f' {key[1]:g} mm')
+            if hasattr(self,'nextStep'):self.nextStep.setEnabled(True)
             for b in self.outputs:b.setEnabled(True)
         except Exception as exc:
             self.info.setText(str(exc))
@@ -118,9 +120,18 @@ class Layout(W.QDialog):
             self.info.setText(str(filename))
 
 
-def show(w):
+def show(w,nesting=False):
     if w.v.mode or w.pencil.active:
         raise ValueError(w.t('Finish the current tool first/أنه العملية الحالية أولاً'))
     dlg=Layout(w)
+    if nesting:
+        def manufacture():
+            w.ribbon(5)
+            nextStep.hide()
+            for b in dlg.outputs:b.show()
+        nextStep=w.button(dlg.footer,'Manufacture/تصنيع',manufacture,'action')
+        for b in dlg.outputs:b.hide()
+        nextStep.setEnabled(False)
+        dlg.nextStep=nextStep
     dlg.exec()
     dlg.deleteLater()

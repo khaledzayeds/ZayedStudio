@@ -167,7 +167,7 @@ class Studio(W.QMainWindow,ExportActions):
         self.split.setCollapsible(0,False)
         self.split.setHandleWidth(1)
         self.foot=row(lay);self.foot.setContentsMargins(0,0,0,0);self.foot.setSpacing(0)
-        self.foot.parentWidget().hide()
+        self.foot.parentWidget().setFixedHeight(30)
         self.units=W.QLabel();self.statusBar().addPermanentWidget(self.units)
         self.split.setStretchFactor(1,1);self.tools.resize(246,500);self.split.setSizes([246,1120]);self.split.setCollapsible(1,False)
         self.shell()
@@ -206,7 +206,43 @@ class Studio(W.QMainWindow,ExportActions):
         self.strip.setLayoutDirection(direction)
         Classic.shell(self,lambda:self.load(ROOT/'Loft.FCStd',True))
         self.ribbon(self.tab)
-        self.statusBar().showMessage(self.t('Left to select · Middle drag to orbit · Shift + Middle to pan · Scroll to zoom · F to fit/الشمال للتحديد · اسحب بالبكرة للدوران · Shift مع البكرة للتحريك · لف البكرة للتقريب · F للاحتواء'))
+    def guideSelection(self):
+        clear(self.foot)
+        self.selectionActions={}
+        def action(label,fn):
+            self.selectionActions[label.split('/')[0]]=self.button(self.foot,label,fn,'quick')
+        o=self.item() if self.d else None
+        hint={
+            0:'Choose a plane or flat face, then New Sketch · S to search/اختر مستوى أو وجهًا مستويًا ثم اسكتش جديد · S للبحث',
+            1:'Select a plane and draw · Finish to return to Design/اختر مستوى وارسم ثم إنهاء للرجوع للتصميم',
+            6:'Position touching panels, then Joinery · Select an edge and a face/قرّب اللوحين حتى التلامس ثم تعشيق · اختر حافة ووجهًا',
+            26:'Arrange the parts, then choose Manufacture/وزّع القطع ثم اختر تصنيع',
+            5:'Laser setup → Arrange → DXF or SVG/تجهيز الليزر ← توزيع ← DXF أو SVG',
+            21:'Slicing is optional and in development/الشرائح اختيارية وقيد التطوير',
+        }.get(self.tab,'Select geometry or press S to search/اختر عنصرًا أو اضغط S للبحث')
+        if self.face and o and self.tab in (0,1):
+            hint='Selected face · Choose a profile/وجه محدد · اختر شكلًا'
+            action('Rectangle/مستطيل',lambda:self.begin('Rectangle'))
+            action('Circle/دائرة',lambda:self.begin('Circle'))
+            action('Properties/الخصائص',lambda:self.managerPage(True))
+            action('Clear/إلغاء التحديد',lambda:self.pick(''))
+        elif o and self.tab in (0,1) and o.TypeId==M.SK:
+            if self.editing():hint='Draw on this sketch · Finish before switching tools/أضف للرسم الحالي ثم اضغط إنهاء'
+            else:
+                hint='Sketch selected · Edit dimensions or extrude/اسكتش محدد · عدّل الأبعاد أو ابثق'
+                action('Extrude/بثق',lambda:self.solid(False))
+                action('Properties/الخصائص',lambda:self.managerPage(True))
+        elif o and self.tab==6 and (CM.ours(o) or o.TypeId==M.BODY):
+            action('Move component/تحريك المكوّن',lambda:Classic.run_key(self,6,'Move component'))
+            action('Joinery/تعشيق',lambda:Classic.run_key(self,6,'Smart Joinery'))
+        elif o and self.tab==0 and o.TypeId in (M.BODY,M.PAD,M.CUT):
+            hint='Select a face to sketch or send bodies to Assembly/اختر وجهًا للرسم أو أرسل الأجسام للتجميع'
+            action('Properties/الخصائص',lambda:self.managerPage(True))
+            action('New body/جسم جديد',lambda:Classic.run_key(self,7,'New body'))
+        self.guidance=W.QLabel('   '+self.t(hint))
+        self.guidance.setStyleSheet('color:#68e1cc')
+        self.foot.insertWidget(0,self.guidance)
+        self.foot.addStretch()
     def dimToggle(self):
         self.v.notes.enabled=not self.v.notes.enabled
         self.v.draw()
@@ -245,6 +281,7 @@ class Studio(W.QMainWindow,ExportActions):
         if i==8:
             self.buttons['New sheet'].setToolTip(self.t('New parametric sheet example/إنشاء نموذج صاج بارامتري جديد'))
         Classic.arrange(self)
+        self.guideSelection()
     def commandSpecs(self,i):
         specs={}
         def add(label,fn,hot=False):
@@ -289,7 +326,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('Linear Pattern/تكرار خطي',lambda:SP.editor(self,'Linear'),True)
             add('Circular Pattern/تكرار دائري',lambda:SP.editor(self,'Circular'),True)
             add('Artwork/زخرفة SVG · DXF',lambda:ARTUI.editor(self))
-            for k in ['Gap/مسافة','Angle/زاوية','Trim/قص','Parallel/توازي','Tangent/تماس']:
+            for k in ['Gap/مسافة','Angle/زاوية','Trim/قص الزيادة','Parallel/توازي','Tangent/تماس']:
                 add(k,lambda k=k:self.pencil.smart(k.split('/')[0]))
             for k in ['Mirror/انعكاس','Offset/إزاحة']:
                 add(k,lambda k=k:self.pencil.duplicate(k.split('/')[0]))
@@ -430,7 +467,7 @@ class Studio(W.QMainWindow,ExportActions):
     def caption(self):
         name=(Path(self.d.FileName).name if self.d.FileName else self.d.Label)+(' *' if self.dirty else '')
         self.setWindowTitle('Zayed Studio   •   '+name)
-        self.fileTitle.setText(self.fileTitle.fontMetrics().elidedText(name,Q.ElideMiddle,145))
+        self.fileTitle.setText(self.fileTitle.fontMetrics().elidedText(name,Q.ElideMiddle,90 if self.screen().availableGeometry().width()<1250 else 145))
         self.fileTitle.setToolTip(name)
     def history(self,redo):
         if redo:self.d.redo()
@@ -451,6 +488,7 @@ class Studio(W.QMainWindow,ExportActions):
         expanded={name for name,node in self.nodes.items() if node.isExpanded()} if getattr(self,'nodes',None) else set()
         self.tree.clear();self.nodes={}
         root=Classic.references(self)
+        sources={o.MoveSource.Name for o in objects if CM.ours(o) and o.MoveSource}
         assembly=None
         single=len(M.bodies(self.d))==1
         for o in objects:
@@ -473,7 +511,13 @@ class Studio(W.QMainWindow,ExportActions):
                 n.setForeground(0,G.QBrush(G.QColor({'fixed':'#4ae5b9','free':'#70baff','error':'#ff7777'}[state])))
             key='Sketch' if o.TypeId==M.SK else 'Extrude' if o.TypeId==M.PAD else 'Cut' if o.TypeId==M.CUT else o.Name.rstrip('0123456789')
             n.setIcon(0,Classic.icon(key))
-            n.setToolTip(0,n.text(0))
+            tip=n.text(0)
+            if o.Name in sources:
+                n.setText(0,tip+self.t(' · Source/ · الأصل'))
+                tip=self.t('Edit dimensions and features here/عدّل الأبعاد والعمليات هنا')
+            elif CM.ours(o):
+                tip=self.t('Position in Assembly · Edit shape at source/عدّل الموضع هنا والشكل في الأصل')+' · '+getattr(o.MoveSource,'Label','')
+            n.setToolTip(0,tip)
             n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
         UI.filter_tree(self)
         if not self.item() and objects:self.current=objects[-1].Name
@@ -527,6 +571,7 @@ class Studio(W.QMainWindow,ExportActions):
         if name in self.nodes:self.tree.setCurrentItem(self.nodes[name])
         else:self.tree.clearSelection()
         self.populate()
+        self.guideSelection()
         if not s:self.managerPage(False)
     def populate(self):
         f=self.fields;clear(f)
