@@ -1,7 +1,8 @@
 """Zayed Studio desktop ribbon. All artwork comes from the built-in vector set."""
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 import workspace_ui as UI
-from studio_catalog import SPACES,MORE,RESERVED,LINKS,PRIORITY
+from studio_catalog import SPACES,MORE,RESERVED
+import stage_row
 Q=C.Qt
 STYLE=UI.STYLE+"""
 QWidget{background:#101923;color:#e1ebf3;font:12px 'Segoe UI'}
@@ -27,6 +28,16 @@ QScrollBar:horizontal{height:7px;background:#0e1821}
 QScrollBar::handle:horizontal{background:#435d71;min-width:30px;border-radius:3px}
 QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal{width:0}
 QSplitter::handle{background:#324252;width:2px}
+QPushButton#space{border:0;border-radius:16px;padding:4px 19px;color:#b9cfdf}
+QPushButton#space:checked{background:#39d4bd;color:#082629}
+QFrame#toolGroup{border:0;border-left:1px solid #314453;background:#172634}
+QFrame#toolGroup QToolButton{background:transparent;color:#e4eef4;border:1px solid transparent;border-radius:5px}
+QFrame#toolGroup QToolButton:hover,QFrame#toolGroup QToolButton:checked{background:#1e4749;border-color:#43d4bf}
+QFrame#ribbon{background:#172634}
+QTreeWidget::item{height:26px}
+QMenu{background:#192c3c;border:1px solid #365467;padding:3px}
+QMenu::item{padding:5px 22px 5px 26px}
+QMenu::item:selected{background:#205553}
 """
 # Stable numeric ids also used by existing tools when they request a workspace.
 TABS=['Features/عمليات','Sketch/اسكتش','Curves/منحنيات','Surfaces/أسطح','Zayed Laser/زايد ليزر',
@@ -90,53 +101,12 @@ def icon(key,xy=None,page=0,missing=False):
 def navigate(w,index):
     space=next(n for n,(_,ids) in enumerate(SPACES) if index in ids)
     for n,b in enumerate(w.spaces):b.setChecked(n==space)
-    for i,b in enumerate(w.choices):
-        b.setVisible(i in SPACES[space][1])
-        b.setChecked(i==index)
-    w.tabStrip.widget().layout().activate()
-    w.tabStrip.ensureWidgetVisible(w.choices[index])
     for b in w.send:b.setVisible(space==0)
+    if hasattr(w,'roadmap'):
+        w.roadmap.setVisible(w.upcoming.isChecked())
 
 def arrange(w):
-    i=w.tab
-    for col in BARS.get(i,[]):
-        if col=='-':continue
-        for entry in col:
-            key,label,_=entry.split(':')
-            if not key and label not in w.buttons:w.buttons[label]=placeholder(w,label)
-    for label in EXTRA.get(i,'').split('|'):
-        if label and label not in w.buttons:w.buttons[label]=placeholder(w,label)
-    order=PRIORITY.get(i,'').split('|')
-    keys=list(dict.fromkeys([k for k in order if k in w.buttons]+list(w.buttons)))
-    w.allTools.clear()
-    if i==1:
-        w.planes.setMinimumWidth(80)
-        w.actions.addWidget(w.planes)
-    width=8
-    if i==1:
-        w.planes.setFixedWidth(82)
-        width+=83
-    for key in keys:
-        b=w.buttons[key]
-        planned=bool(b.property('planned'))
-        partial=(i,key) in ((8,'New sheet'),(8,'Cut'),(7,'Union'))
-        if partial:b.setToolTip(b.toolTip()+w.t(' · Partial support/ · متاح جزئيًا'))
-        b.setIcon(icon(key,missing=planned or partial))
-        b.setIconSize(C.QSize(28,28))
-        b.setToolButtonStyle(Q.ToolButtonTextUnderIcon)
-        b.setText(wrap(key if planned else b.text()))
-        b.setFixedHeight(64)
-        b.ensurePolished()
-        b.setFixedWidth(max(58,max(b.fontMetrics().horizontalAdvance(x) for x in b.text().splitlines())+18))
-        width+=b.width()+1
-        w.actions.addWidget(b)
-        a=w.allTools.addAction(b.icon(),key if planned else b.accessibleName())
-        a.triggered.connect(lambda checked=False,b=b:(w.strip.ensureWidgetVisible(b),b.click()))
-    w.actions.addStretch()
-    w.strip.widget().setMinimumWidth(width)
-    w.actions.invalidate()
-    w.strip.horizontalScrollBar().setValue(0)
-    w.finishQuick.setVisible(i==1)
+    stage_row.arrange(w,TABS,run_key)
 
 def planned(w,name):
     return name+' — '+w.t('Not implemented yet/لم يكتمل بعد')
@@ -148,19 +118,10 @@ def placeholder(w,name):
     b.clicked.connect(lambda checked=False:w.statusBar().showMessage(b.toolTip(),4000))
     return b
 
-def wrap(s):
-    if len(s)<=9:return s
-    words=s.split()
-    if len(words)==1:return s
-    if len(words)==3 and len(s)>19:return '\n'.join(words)
-    pos=min(range(1,len(words)),key=lambda i:abs(len(' '.join(words[:i]))-len(s)/2))
-    return ' '.join(words[:pos])+'\n'+' '.join(words[pos:])
-
 def run_key(w,index,key):
     w.ribbon(index)
     b=w.buttons.get(key)
     if b:
-        if w.strip.isAncestorOf(b):w.strip.ensureWidgetVisible(b)
         b.click()
     else:w.statusBar().showMessage(w.t('Finish the current sketch first/أنه الاسكتش الحالي الأول'),4000)
 
@@ -177,33 +138,15 @@ def bar_button(w,layout,label,key,fn=None,xy=None):
 
 def search(w):
     lookup={}
-    for index,groups in enumerate(UI.GROUPS):
-        for _,items in groups:
-            for name in items.split('|'):
-                if name:lookup.setdefault(name,(index,name))
-    for index,bar in BARS.items():
-        for col in bar:
-            if col=='-':continue
-            for item in col:
-                key,label,_=item.split(':')
-                lookup[label or key]=(index,key or label)
-    for i,names in EXTRA.items():
-        for name in names.split('|'):lookup.setdefault(name,(i,name))
-    for k in ('Sketch','Finish','Cancel','Bezier','Normal'):lookup[k]=(1,k)
-    from sketch_mouse import RELATIONS
-    for label in RELATIONS+['Construction','Delete selection','Link holes','Extend','Separation']:
-        key=label.split('/')[0]
-        lookup[key]=(1,key)
-    lookup.pop('Assemble',None)
-    for key in ('Surface loft','Surface sweep','Ruled surface','Planar face','Guided patch','Thicken'):
-        lookup[key]=(3,key)
-    for key in ('Spline 3D','Polyline 3D','Bezier 3D'):
-        lookup[key]=(2,key.split(' ')[0] if key.startswith('Bezier') else key)
+    for index in (0,1,2,3,4,5,6,7,8,14):
+        for name,(label,_) in w.commandSpecs(index).items():
+            lookup.setdefault(name,(index,name))
+            if '/' in label:lookup.setdefault(label.split('/',1)[1],(index,name))
+    lookup['Bezier 3D']=(2,'Bezier')
     lookup.update({'Sketch Picture':(1,'Picture'),'Tab and Slot':(8,'Smart Joinery'),
                    'Extruded Cut':(0,'Cut'),'Extruded Boss/Base':(0,'Extrude')})
     field=W.QLineEdit();w.commandSearch=field
-    field.setPlaceholderText(w.t('Search Commands/بحث الأوامر'))
-    field.setFixedSize(222,27)
+    field.setFixedSize(278,28)
     field.addAction(icon('Search'),W.QLineEdit.LeadingPosition)
     complete=W.QCompleter(sorted(lookup),field)
     complete.setCaseSensitivity(Q.CaseInsensitive);complete.setFilterMode(Q.MatchContains)
@@ -217,63 +160,83 @@ def search(w):
         C.QTimer.singleShot(0,lambda:w.run(lambda:run_key(w,*lookup[target])))
     complete.activated[str].connect(submit)
     field.returnPressed.connect(lambda:submit(field.text().strip()))
+    field.setPlaceholderText(w.t('Search commands     ·     S/بحث الأوامر     ·     S'))
     w.head.addWidget(field)
 
 def shell(w,example):
     w.search.setPlaceholderText(w.t('Filter tree/تصفية الشجرة'))
     logo=W.QLabel('Z   Zayed Studio')
     logo.setStyleSheet('font:bold 17px Segoe UI;color:#43e1c2;padding:0 9px')
-    logo.setToolTip('Zayed Studio 0.55')
+    logo.setToolTip('Zayed Studio 0.56 · 1')
     w.head.addWidget(logo)
-    menu=W.QMenuBar();menu.setNativeMenuBar(False);menu.setFixedWidth(264)
+    menu=W.QMenuBar();menu.setNativeMenuBar(False);menu.setFixedWidth(224)
     for label,items in [
         ('File/ملف',[('New/جديد',w.new),('Open/فتح',w.open),('Save/حفظ',w.save),('Save As/حفظ باسم',lambda:w.save(True)),('Export/تصدير',lambda:w.ribbon(5))]),
         ('Edit/تحرير',[('Undo/تراجع',lambda:w.history(False)),('Redo/إعادة',lambda:w.history(True)),('Delete/مسح',w.deleteFeature)]),
         ('View/عرض',[('Fit/احتواء',lambda:w.v.view('fit')),('Panels/لوحات',w.panels),('Grid/شبكة',w.v.gridToggle)]),
-        ('Insert/إدراج',[(TABS[i],lambda i=i:w.ribbon(i)) for i in ORDER]),
         ('Tools/أدوات',[('Smart Dimension/أبعاد',lambda:run_key(w,1,'Smart Dimension')),('Tab and Slot',lambda:run_key(w,8,'Smart Joinery')),('Prepare for laser/تجهيز الليزر',lambda:run_key(w,5,'Prepare for laser'))]),
         ('Window/نافذة',[('Panels/لوحات',w.panels),('AR · EN',w.language),('Loft example/مثال',example)])]:
         m=menu.addMenu(w.t(label))
         for title,fn in items:m.addAction(w.t(title),lambda checked=False,fn=fn:w.run(fn))
     w.head.addWidget(menu)
-    for label,fn,x in [('Home/الرئيسية',lambda:w.ribbon(0),451),('New/جديد',w.new,481),('Open/فتح',w.open,525),
-                       ('Save/حفظ',w.save,569),('Print/طباعة',None,613),('Undo/تراجع',lambda:w.history(False),657),
-                       ('Redo/إعادة',lambda:w.history(True),703),('Select/تحديد',w.v.cancel,744)]:
+    for label,fn,x in [('New/جديد',w.new,481),('Open/فتح',w.open,525),
+                       ('Save/حفظ',w.save,569),('Undo/تراجع',lambda:w.history(False),657),
+                       ('Redo/إعادة',lambda:w.history(True),703)]:
         bar_button(w,w.head,label,label.split('/')[0],fn,(x,18))
     w.fileTitle=W.QLabel();w.fileTitle.setAlignment(Q.AlignCenter)
-    w.fileTitle.setMinimumWidth(48);w.head.addWidget(w.fileTitle,1)
+    w.fileTitle.setMinimumWidth(48);w.head.addWidget(w.fileTitle);w.head.addStretch()
     if w.d:w.caption()
     search(w)
+    w.head.addStretch()
+    w.upcoming=W.QCheckBox(w.t('Show upcoming tools/إظهار الأدوات القادمة'))
+    w.head.addWidget(w.upcoming)
+    w.roadmap=W.QToolButton()
+    w.roadmap.setText(w.t('Roadmap/الخطة'))
+    future=W.QMenu(w.roadmap)
+    for i in ORDER:
+        names=EXTRA.get(i,'').split('|')
+        for col in BARS.get(i,[]):
+            if col!='-':
+                fields=[x.split(':') for x in col]
+                names.extend(label for key,label,_ in fields if not key)
+        names=list(dict.fromkeys(filter(None,names)))
+        if names:
+            group=future.addMenu(w.t(TABS[i]))
+            for n in names:group.addAction(icon(n,missing=True),n).setEnabled(False)
+    w.roadmap.setMenu(future)
+    w.roadmap.setPopupMode(W.QToolButton.InstantPopup)
+    w.head.addWidget(w.roadmap)
+    w.upcoming.toggled.connect(w.roadmap.setVisible)
+    w.roadmap.hide()
     w.button(w.head,'AR · EN/EN · AR',w.language,'quick')
     w.spaces=[]
-    for (label,ids),key in zip(SPACES,['Modify','Smart Joinery','Reference','Panels','Export']):
-        b=w.button(w.utility,label,lambda i=ids[0]:w.ribbon(i),'space')
-        b.setIcon(UI.icon(key));b.setIconSize(C.QSize(21,21))
+    w.utility.addSpacing(118)
+    w.utility.addStretch()
+    for (label,ids),num in zip(SPACES,['1','2','','3','4']):
+        index=0 if num=='1' else ids[0]
+        b=w.button(w.utility,label,lambda i=index:w.ribbon(1 if i==0 and w.editing() else i),'space')
+        if num:b.setText(num+'   '+w.t(label))
         b.setCheckable(True);b.setFixedHeight(34);w.spaces.append(b)
     w.utility.addStretch()
     import send_ui
     w.send=[w.button(w.utility,send_ui.TITLE,lambda:send_ui.open_panel(w))]
+    policy=w.send[0].sizePolicy()
+    policy.setRetainSizeWhenHidden(True)
+    w.send[0].setSizePolicy(policy)
+    w.send[0].setFixedWidth(118)
     w.send[0].setToolTip(w.t('Link bodies in this document/ربط الأجسام بالتجميع داخل نفس الملف'))
-    b=placeholder(w,w.t('Send to Slicing/إرسال للشرائح'))
-    b.setText(w.t('Send to Slicing/إرسال للشرائح'));b.setIcon(icon('Reference',missing=True))
-    b.setToolButtonStyle(Q.ToolButtonTextBesideIcon)
-    w.utility.addWidget(b);w.send.append(b)
-    w.choices=[None]*len(TABS)
-    for i in ORDER:
-        b=w.button(w.tabs,TABS[i],lambda i=i:w.ribbon(i),'tab')
-        b.setCheckable(True);b.setFixedHeight(26);w.choices[i]=b
-    w.tabs.addStretch()
     for label,k,x in [('Fit/احتواء','fit',630),('Top/علوي','top',710),('Front/أمامي','front',762),('Right/جانبي','right',800),('ISO','iso',882)]:
         bar_button(w,w.views,label,k.title(),lambda k=k:w.v.view(k),(x,220))
     for label,fn in [('Grid/شبكة',w.v.gridToggle),('Dimensions/الأبعاد',w.dimToggle),('Panels/لوحات',w.panels)]:
         bar_button(w,w.views,label,label.split('/')[0],fn)
     for label,fn,x in [('FeatureManager/شجرة التصميم',lambda:w.managerPage(False),54),('PropertyManager/مدير الخصائص',lambda:w.managerPage(True),94),
                        ('Configuration/تكوين',None,134),('Evaluate/فحص',lambda:w.ribbon(14),174),('Appearance/مظهر',None,214)]:
+        if not fn:continue
         b=bar_button(w,w.manager,label,label.split('/')[0],fn,(x,242))
         b.setFixedWidth(27)
         if x==174:w.evaluateTab=b
         if x in (54,94):
-            b.setFixedWidth(68)
+            b.setFixedWidth(90)
             b.setToolButtonStyle(Q.ToolButtonTextOnly)
             b.setText(w.t('Model/الشجرة' if x==54 else 'Properties/الخصائص'))
             b.setCheckable(True)
@@ -282,35 +245,15 @@ def shell(w,example):
             else:w.propertyTab=b
     w.managerPage(w.pages.currentWidget()!=w.outline)
     w.manager.addStretch()
-    for label,y,fn in [('Front/أمامي',232,lambda:w.v.view('front')),('Right/جانبي',257,lambda:w.v.view('right')),
-                       ('Top/علوي',282,lambda:w.v.view('top')),('Left/يسار',307,lambda:w.v.view('left')),
-                       ('Back/خلفي',332,lambda:w.v.view('back')),('Bottom/سفلي',357,lambda:w.v.view('bottom')),
-                       ('ISO',382,lambda:w.v.view('iso')),('View settings/إعدادات المنظر',421,None),
-                       ('Save view/حفظ المنظر',447,None),('Display states/حالات العرض',472,None),
-                       ('Previous view/المنظر السابق',496,None),('Next view/المنظر التالي',521,None)]:
-        bar_button(w,w.leftRail,label,label.split('/')[0],fn,(16,y))
-    w.leftRail.addStretch()
-    for label,fn,x in [('Rebuild/تحديث',w.refresh,79),('Save As/حفظ باسم',lambda:w.save(True),162),
-                       ('Run macro/تشغيل ماكرو',None,26),('Record macro/تسجيل ماكرو',None,81),('Edit macro/تحرير ماكرو',None,134)]:
-        bar_button(w,w.foot,label,'Save' if x==162 else 'Modify',fn)
     w.macros.parentWidget().hide()
-    w.finishQuick=w.button(w.foot,'✓ Finish sketch/✓ إنهاء الرسم',lambda:w.buttons['Finish'].click(),'tab')
-    w.foot.addStretch()
-    legend=W.QLabel(w.t('●  In development   /●  قيد التطوير   '))
-    legend.setStyleSheet('color:#ff7782')
-    w.foot.addWidget(legend)
-    for title,index in [('Model/المجسم',0),('🔴 3D Views/مناظير 🔴',2),('🔴 Motion Study 1/دراسة الحركة 🔴',6)]:
-        if index:
-            b=w.button(w.foot,title,lambda title=title:w.statusBar().showMessage(planned(w,w.t(title)),4000),'tab')
-            b.setToolTip(planned(w,w.t(title)))
-        else:w.button(w.foot,title,lambda:w.ribbon(0),'tab')
+    w.foot.parentWidget().hide()
     w.units.setText(w.t('Editing Part                 MMGS/تحرير الجزء                 مم')+'     ')
 
 def references(w):
-    root=W.QTreeWidgetItem(w.tree,[w.d.Label+' (Default)'])
+    root=W.QTreeWidgetItem(w.tree,[w.d.Label])
     root.setIcon(0,icon('Body',(45,292)))
     w.references={}
-    for label,key,y in [('Equations/معادلات','eq',315),('Material <not specified>/الخامة غير محددة','mat',337),
+    for label,key,y in [
                         ('Front Plane/المستوى الأمامي','XZ',359),('Top Plane/المستوى العلوي','XY',381),
                         ('Right Plane/المستوى الجانبي','YZ',403),('Origin/نقطة الأصل','origin',424)]:
         node=W.QTreeWidgetItem(root,[w.t(label)])

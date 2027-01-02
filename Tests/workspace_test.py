@@ -32,9 +32,9 @@ def run(w):
         assert not w.nodes['Pad'].isHidden() and w.nodes['Sketch'].isHidden()
         w.search.clear()
         assert not w.nodes['Sketch'].isHidden()
-        for i,b in enumerate(w.choices):
+        for i,b in enumerate(w.spaces):
             T.mouseClick(b,Q.LeftButton)
-            assert w.tab==i and w.buttons
+            assert w.tab==[0,6,21,26,5][i] and not w.strip.horizontalScrollBar().maximum()
         w.pick('Sketch')
         w.editSketch()
         shot('WorkspaceSketch24')

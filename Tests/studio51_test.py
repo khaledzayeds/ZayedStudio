@@ -7,6 +7,7 @@ T=QtTest.QTest
 
 def run(w):
     w.new()
+    T.qWait(150)
     def click(b,pos=None):
         assert b.isVisible() and b.isEnabled(),b
         T.mouseClick(b,Q.LeftButton,pos=pos or b.rect().center())
@@ -21,7 +22,7 @@ def run(w):
         assert im.save(str(Path(__file__).with_name(name+'51.png')))
     click(w.spaces[0])
     for key in ['XZ','YZ','XY']:
-        click(w.buttons['Sketch'])
+        click(w.rowTools[1,'Sketch'])
         assert w.picker.isVisible() and w.pages.currentWidget()==w.picker.panel
         pos=w.picker.labels[key].center().toPoint()
         T.mouseMove(w.picker,pos)
@@ -30,7 +31,7 @@ def run(w):
         click(w.picker,pos)
         assert w.plane==key and w.v.isVisible()
         assert abs(w.v.cam.GetDirectionOfProjection()[{'XY':2,'XZ':1,'YZ':0}[key]])>.999
-    click(w.buttons['Sketch'])
+    click(w.rowTools[1,'Sketch'])
     T.keyClick(w.picker,Q.Key_Escape)
     assert w.v.isVisible()
     d=w.d
@@ -39,25 +40,24 @@ def run(w):
     counts=[0,0]
     for n,(_,ids) in enumerate(catalog.SPACES):
         click(w.spaces[n])
-        assert w.tab==ids[0]
+        assert w.tab==(0 if n==0 else ids[0])
         if n==2:shot('Slicing')
-        for i in ids:
-            click(w.choices[i])
-            assert w.tab==i and w.buttons and w.spaces[n].isChecked()
-            assert len(w.allTools.actions())==len(w.buttons)
-            order=sorted(w.buttons.values(),key=lambda b:b.x())
-            assert all(a.x()+a.width()<=b.x() for a,b in zip(order,order[1:])),i
-            for k,b in w.buttons.items():
-                assert w.strip.isAncestorOf(b) and not b.icon().isNull(),(i,k)
-                counts[int(bool(b.property('planned')))]+=1
-    w.ribbon(21)
-    T.qWait(200)
-    click(w.buttons['Parallel slices'])
-    assert not d.Objects and 'Not implemented' in w.statusBar().currentMessage()
+        for (page,key),button in w.rowTools.items():
+            assert button.isVisible() and not button.icon().isNull(),(page,key)
+            counts[0]+=1
+        assert not w.strip.horizontalScrollBar().maximum()
+    w.upcoming.click()
+    assert w.roadmap.isVisible()
+    for group in w.roadmap.menu().actions():
+        for action in group.menu().actions():
+            assert not action.isEnabled()
+            counts[1]+=1
+    assert counts[1]>0 and not d.Objects
+    w.upcoming.click()
     w.language()
     T.qWait(250)
     click(w.spaces[0])
-    click(w.buttons['Sketch'])
+    click(w.rowTools[1,'Sketch'])
     shot('Arabic')
     w.language()
     print('PASS END',counts,w.width(),w.v.size(),flush=True)

@@ -1,4 +1,10 @@
-# Zayed Studio · Desktop 0.55
+# Zayed Studio · Desktop 0.56 · first UI delivery
+
+Use Design, Assembly, optional Slicing, Nesting and Manufacture to change workspaces. Slicing currently has no working tools. Nesting exposes the existing laser preparation command. No geometry or file-format changes in this delivery.
+
+Use New Sketch or select a plane in the tree to see sketch tools. Finish returns to modeling. Features → More includes Loft, Sweep, Revolve and submenus for Surfaces, Curves and Direct Editing. Press S on the canvas or click Search commands to find an action. Show upcoming tools reveals a separate Roadmap menu. Its entries are inactive.
+
+The left Model tree groups assembly results separately from source bodies. Click the arrow beside a body for its sketches and features. The adjacent Properties page holds command settings.
 
 ## Linking an assembled model
 

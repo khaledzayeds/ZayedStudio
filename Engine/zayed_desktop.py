@@ -92,32 +92,19 @@ class Studio(W.QMainWindow,ExportActions):
         for line in (self.utility,self.macros):
             line.setContentsMargins(8,2,5,2)
             line.parentWidget().setFixedHeight(39)
-        self.tabStrip=W.QScrollArea();self.tabStrip.setFixedHeight(29)
-        self.tabStrip.setWidgetResizable(True)
-        self.tabStrip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
-        self.tabStrip.setHorizontalScrollBarPolicy(Q.ScrollBarAlwaysOff)
-        tabs=W.QWidget();tabs.setLayout(self.tabs);self.tabs.setContentsMargins(0,0,0,0)
-        self.tabStrip.setWidget(tabs)
-        self.head.setSpacing(2);self.tabs.setSpacing(0)
+        self.head.setSpacing(2)
+        # Shared locking hooks for drawing tools and preview panels.
+        self.tabRow=W.QWidget(center)
+        self.tabRow.setLayout(self.tabs)
+        self.tabRow.hide()
         self.strip=W.QScrollArea();self.strip.setWidgetResizable(True)
-        self.strip.setFixedHeight(79)
+        self.strip.setFixedHeight(86)
         self.strip.setVerticalScrollBarPolicy(Q.ScrollBarAlwaysOff)
-        self.strip.horizontalScrollBar().setFixedHeight(7)
+        self.strip.setHorizontalScrollBarPolicy(Q.ScrollBarAlwaysOff)
         commands=W.QFrame();commands.setObjectName('ribbon')
         self.strip.setWidget(commands)
         self.actions=W.QHBoxLayout(commands);self.actions.setContentsMargins(4,3,4,3);self.actions.setSpacing(1)
-        self.tabRow=W.QWidget()
-        line=W.QHBoxLayout(self.tabRow);line.setSpacing(0);line.setContentsMargins(0,0,0,0)
-        line.addWidget(self.tabStrip,1)
-        self.allTools=W.QMenu(self)
-        more=W.QToolButton();more.setText('☰');more.setMenu(self.allTools)
-        more.setPopupMode(W.QToolButton.InstantPopup)
-        more.setToolTip('All tools · كل الأدوات')
-        line.addWidget(more)
-        for text,delta in [('‹',-290),('›',290)]:
-            btn=self.button(line,text,lambda d=delta:self.tabStrip.horizontalScrollBar().setValue(self.tabStrip.horizontalScrollBar().value()+d),'quick')
-            btn.setFixedSize(22,23)
-        lay.addWidget(self.tabRow);lay.addWidget(self.strip)
+        lay.addWidget(self.strip)
         self.split=W.QSplitter()
         self.workspace=W.QWidget()
         scene=W.QHBoxLayout(self.workspace);scene.setContentsMargins(0,0,0,0);scene.setSpacing(0)
@@ -180,12 +167,19 @@ class Studio(W.QMainWindow,ExportActions):
         self.split.setCollapsible(0,False)
         self.split.setHandleWidth(1)
         self.foot=row(lay);self.foot.setContentsMargins(0,0,0,0);self.foot.setSpacing(0)
-        self.foot.parentWidget().setFixedHeight(28)
+        self.foot.parentWidget().hide()
         self.units=W.QLabel();self.statusBar().addPermanentWidget(self.units)
-        self.split.setStretchFactor(1,1);self.tools.resize(265,500);self.split.setSizes([265,1020]);self.split.setCollapsible(1,False)
+        self.split.setStretchFactor(1,1);self.tools.resize(246,500);self.split.setSizes([246,1120]);self.split.setCollapsible(1,False)
         self.shell()
         for k,fn in [('Ctrl+N',self.new),('Ctrl+O',self.open),('Ctrl+S',self.save),('Ctrl+Z',lambda:self.history(False)),('Ctrl+Y',lambda:self.history(True)),('F',lambda:self.v.view('fit')),('1',lambda:self.v.view('front')),('7',lambda:self.v.view('top')),('3',lambda:self.v.view('right'))]:
             G.QShortcut(G.QKeySequence(k),self).activated.connect(lambda fn=fn:self.run(fn))
+    def keyPressEvent(self,e):
+        if (e.key()==Q.Key_S and not e.modifiers() and self.commandSearch.isEnabled()
+                and not self.v.mode and not self.pencil.active and not self.commandSearch.hasFocus()):
+            self.commandSearch.setFocus()
+            self.commandSearch.selectAll()
+            return
+        super().keyPressEvent(e)
     def t(self,s):return s.split('/',1)[-1 if self.ar else 0]
     def run(self,fn):
         try:return fn()
@@ -237,12 +231,27 @@ class Studio(W.QMainWindow,ExportActions):
         self.tab=i
         self.picker.closePicker()
         Classic.navigate(self,i)
-        clear(self.actions);self.buttons={}
+        clear(self.actions)
+        self.buttons={key:UI.tool(self,label,invoke) for key,(label,invoke) in self.commandSpecs(i).items()}
+        if i==1:
+            self.planes=W.QComboBox()
+            self.planes.addItems([self.t(label) for label in ['Auto/تلقائي','Top/علوي','Front/أمامي','Right/جانبي']])
+            self.planes.setCurrentIndex(['','XY','XZ','YZ'].index(self.plane))
+            self.planes.activated.connect(self.setPlane)
+            self.planes.setEnabled(not self.editing())
+            self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
+            self.buttons['Snap'].setCheckable(True);self.buttons['Snap'].setChecked(self.pencil.snap)
+            self.buttons['Snap'].setToolTip(self.t('1 mm for rectangle corners, circle centers and diameters. Hold Alt for fractions/التقاط كل ١ مم لأركان المستطيل ومركز الدائرة وقطرها. اضغط Alt للكسور'))
+        if i==8:
+            self.buttons['New sheet'].setToolTip(self.t('New parametric sheet example/إنشاء نموذج صاج بارامتري جديد'))
+        Classic.arrange(self)
+    def commandSpecs(self,i):
+        specs={}
         def add(label,fn,hot=False):
             def invoke():
                 self.picker.closePicker()
                 return fn()
-            self.buttons[label.split('/')[0]]=UI.tool(self,label,invoke)
+            specs[label.split('/')[0]]=(label,invoke)
         if i in (0,6) or (i==1 and not self.editing()):
             add(RU.TITLE,lambda:RU.open_panel(self))
         if i==1:add(RU.CONVERT,lambda:RU.open_panel(self,convert=True))
@@ -256,12 +265,6 @@ class Studio(W.QMainWindow,ExportActions):
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
         if i==1:
             if not self.editing():add('Import Vector/استيراد متجهي',lambda:VUI.editor(self))
-            self.planes=W.QComboBox()
-            self.planes.addItems([self.t(label) for label in ['Auto/تلقائي','Top/علوي','Front/أمامي','Right/جانبي']])
-            self.planes.setCurrentIndex(['','XY','XZ','YZ'].index(self.plane))
-            self.planes.activated.connect(self.setPlane)
-            self.planes.setEnabled(not self.editing())
-            self.planes.setToolTip(self.t('Draw until Finish. Select a plane or a flat face/الرسم مستمر لحد إنهاء. اختار مستوى أو وجه مستوٍ'))
             add('Sketch/اسكتش',lambda:self.finishSketch() if self.editing() or self.pencil.active else self.picker.showPicker())
             add('Normal/عمودي',self.normalTo)
             add('Relations/قيود',self.sketchMenu)
@@ -278,8 +281,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('Rectangle/مستطيل',lambda:self.begin('Rectangle'))
             add('Circle/دائرة',lambda:self.begin('Circle'))
             add('Snap/التقاط',self.pencil.toggle)
-            self.buttons['Snap'].setCheckable(True);self.buttons['Snap'].setChecked(self.pencil.snap)
-            self.buttons['Snap'].setToolTip(self.t('1 mm for rectangle corners, circle centers and diameters. Hold Alt for fractions/التقاط كل ١ مم لأركان المستطيل ومركز الدائرة وقطرها. اضغط Alt للكسور'))
+
             add('Smart Dimension/بُعد ذكي',self.pencil.smart)
             add('Back/تراجع',self.pencil.back)
             add('Finish/إنهاء',self.finishSketch,bool(self.editName))
@@ -336,7 +338,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('Add panel/إضافة لوح',lambda:JU.edit(self))
             add('Interference/التداخل',lambda:assembly_review.show(self))
             add('Explode/تفكيك',lambda:JU.explode(self,True) if self.d.getObject('AssemblyData') else assembly_review.show(self,True))
-            if self.d.getObject('AssemblyData'):add('Assemble/تركيب',lambda:JU.explode(self,False))
+            if self.d and self.d.getObject('AssemblyData'):add('Assemble/تركيب',lambda:JU.explode(self,False))
             add('STEP',lambda:self.export('STEP'))
         if i in (4,5,6):add('DXF',self.dxf)
         if i in (4,5,6):
@@ -357,7 +359,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('Cut/قطع',lambda:self.solid(True))
             add('Fold/طي',lambda:self.bend(False));add('Unfold/فرد',lambda:self.bend(True))
             add('Flatten/فرد',lambda:self.bend(True))
-            self.buttons['New sheet'].setToolTip(self.t('New parametric sheet example/إنشاء نموذج صاج بارامتري جديد'))
+
         if i==14:
             import assembly_review
             add('Interference/التداخل',lambda:assembly_review.show(self))
@@ -366,7 +368,7 @@ class Studio(W.QMainWindow,ExportActions):
             source,keys=LINKS[i]
             for key in keys.split('|'):
                 add(key,lambda k=key:Classic.run_key(self,source,k))
-        Classic.arrange(self)
+        return specs
     def confirm(self):
         if not self.dirty:return True
         b=W.QMessageBox
@@ -445,19 +447,33 @@ class Studio(W.QMainWindow,ExportActions):
         owners={o.Name:b.Name for b in M.bodies(self.d) for o in b.Group}
         owners.update({o.Name:o.JointSource.Name for o in objects if getattr(o,'JointSource',None)})
         self.v.rebuild(visible(self.d),fit,self.activity.step)
+        # Preserve expanded branches while editing, and start multi-body files compact.
+        expanded={name for name,node in self.nodes.items() if node.isExpanded()} if getattr(self,'nodes',None) else set()
         self.tree.clear();self.nodes={}
         root=Classic.references(self)
+        assembly=None
+        single=len(M.bodies(self.d))==1
         for o in objects:
             parent=self.nodes.get(owners.get(o.Name),root)
+            if parent==root and (CM.ours(o) or CM.parent(o) or getattr(o,'InsertedSolid',False) or hasattr(o,'JointSource')):
+                if not assembly:
+                    assembly=W.QTreeWidgetItem(root,[self.t('Assembly/التجميع')])
+                    assembly.setIcon(0,Classic.icon('Smart Joinery'))
+                parent=assembly
             n=W.QTreeWidgetItem(parent,[o.Label])
+            if o.TypeId in (M.PAD,M.CUT) and o.Type=='Length':
+                n.setText(0,o.Label+' · %g mm'%o.Length.Value)
             if CM.fixed(o):n.setText(0,'(f) '+o.Label)
-            if parent!=self.tree:parent.setExpanded(True)
+            if parent!=root and (len(owners)==0 or parent.data(0,Q.UserRole) in expanded or
+                                 single or o.Name==self.current):
+                parent.setExpanded(True)
             if o.TypeId==M.SK:
                 state=E.state(o)
                 n.setText(0,{'fixed':'✓  ','free':'○  ','error':'!  '}[state]+o.Label)
                 n.setForeground(0,G.QBrush(G.QColor({'fixed':'#4ae5b9','free':'#70baff','error':'#ff7777'}[state])))
             key='Sketch' if o.TypeId==M.SK else 'Extrude' if o.TypeId==M.PAD else 'Cut' if o.TypeId==M.CUT else o.Name.rstrip('0123456789')
             n.setIcon(0,Classic.icon(key))
+            n.setToolTip(0,n.text(0))
             n.setData(0,Q.UserRole,o.Name);self.nodes[o.Name]=n
         UI.filter_tree(self)
         if not self.item() and objects:self.current=objects[-1].Name
