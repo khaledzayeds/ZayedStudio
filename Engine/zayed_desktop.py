@@ -26,6 +26,7 @@ from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
 import vector_sketch as VS, vector_ui as VUI
 import face_mate as FM, mate_ui
+import axle_mate as AM, axle_ui
 import sketch_shapes as SS, sketch_pattern_ui as SP
 assert not A.GuiUp
 import workspace_ui as UI
@@ -45,12 +46,13 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    if FM.ours(o):return True
+    if FM.ours(o) or AM.ours(o):return True
     if ART.ours(o) or VS.sketch(o) or VS.feature(o):return True
     return BP.ours(o) or o.TypeId in (M.BODY,)+M.BOOL or o.Name=='AssemblyData' or isinstance(getattr(o,"Proxy",None),(WB.Bend,J.Panel)) or O.linked(o) or o.TypeId in (M.SK,)+M.SOLIDS or F.ours(o) or hasattr(o,'PanelIndex') or o.Name in ('SheetBend','BoxParameters') or o.TypeId=='Part::Feature'
 def visible(d):
     used={s.Name for o in d.Objects if F.ours(o) for s in o.Sources}
     used.update(BO.operands(d))
+    used.update(o.Source.Name for o in AM.views(d))
     for body in M.bodies(d):
         if body.Name in used:used.update(k.Name for k in body.Group)
     return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility and o.Name not in used]
@@ -225,6 +227,7 @@ class Studio(W.QMainWindow,ExportActions):
             add('STEP',lambda:self.export('STEP'))
         if i==6:
             add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
+            add('Axle in hole/محور في فتحة',lambda:axle_ui.open_editor(self))
             add('New assembly/تجميع جديد',lambda:JU.start(self),True)
             add('Dimensions/الأبعاد',lambda:self.pick(JU.require(self).Name))
             add('Add panel/إضافة لوح',lambda:JU.edit(self))
@@ -329,7 +332,7 @@ class Studio(W.QMainWindow,ExportActions):
         if self.editing() and not name:return
         self.pick(name)
         o=self.item()
-        if FM.ours(o):
+        if FM.ours(o) or AM.ours(o):
             self.ribbon(6)
             return
         if not o or not (o.TypeId in M.SOLIDS or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids:return
@@ -391,6 +394,11 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title('U %.2f   V %.2f mm'%tuple(FM.params(o)[:2])))
             f.addWidget(title(self.t('Gap/فاصل')+' %.2f mm   %.2f°'%(o.Gap,o.Twist)))
             self.button(f,'Edit mate/تعديل التركيب',lambda:mate_ui.open_editor(self,o),'action')
+        elif AM.ours(o):
+            for j in AM.mates_of(o):
+                f.addWidget(title(j.Label+'   '+self.t('Gap/فاصل')+' %.2f mm'%j.Gap))
+                self.button(f,'Edit mate/تعديل التركيب',lambda j=j:axle_ui.open_editor(self,o,j),'action')
+            self.button(f,'Remove mate/فك التركيب',lambda:self.removeAxle(o))
         elif BP.ours(o):
             f.addWidget(title(self.t(PU.LABELS[o.PatternKind])))
             f.addWidget(W.QLabel(self.t('Solids/مجسمات')+'   × '+str(len(o.Shape.Solids))))
@@ -598,6 +606,7 @@ class Studio(W.QMainWindow,ExportActions):
     def editSketch(self):
         s=self.item()
         if FM.ours(s):return mate_ui.open_editor(self,s)
+        if AM.ours(s):return axle_ui.open_editor(self,s,AM.mates_of(s)[0])
         if VS.sketch(s):return VUI.editor(self,s)
         if VS.feature(s):return VUI.solid(self,s.VectorProfile,s.VectorCut,s)
         if not s or s.TypeId!=M.SK:return
@@ -698,11 +707,14 @@ class Studio(W.QMainWindow,ExportActions):
         n=self.tree.currentItem()
         if not n:return
         o=self.d.getObject(n.data(0,Q.UserRole))
+        if AM.ours(o):return self.removeAxle(o)
         def supported(f):
             if FM.ours(f):return True
             if ART.ours(f) or VS.sketch(f) or VS.feature(f):return True
             return f.TypeId in (M.SK,)+M.SOLIDS+M.BOOL or BP.ours(f) or O.linked(f) or F.ours(f)
         items=FD.dependents(o)
+        if any(AM.ours(f) or f.Name==AM.ASM for f in items):
+            raise ValueError(self.t('Remove the axle mate first/فك تركيب المحور الأول'))
         if not all(supported(f) for f in items):
             raise ValueError(self.t('Select a regular part feature/اختار عملية من قطعة عادية'))
         if len(items)>1:
@@ -711,6 +723,10 @@ class Studio(W.QMainWindow,ExportActions):
             if box.question(self,o.Label,msg+'\n'+'\n'.join(f.Label for f in items[:-1]),box.Yes|box.Cancel,box.Cancel)!=box.Yes:return
         self.v.notes.set()
         FD.remove(items)
+        self.current=self.editName=''
+        self.changed()
+    def removeAxle(self,view):
+        AM.remove(view)
         self.current=self.editName=''
         self.changed()
     def setPlane(self,index):

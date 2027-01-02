@@ -26,6 +26,9 @@ def transaction(d,label,source=None):
     try:
         yield
         if any('Touched' in x.State for x in d.Objects):d.recompute()
+        if d.getObject('StudioAssembly'):
+            import axle_mate
+            axle_mate.sync(d)
         # Scoped edits validate their dependents, including consumers of the whole body.
         targets=d.Objects
         if source is not None:
