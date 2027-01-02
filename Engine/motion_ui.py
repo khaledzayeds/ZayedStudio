@@ -32,11 +32,17 @@ class Editor(PickPanel):
         else:
             self.seat=W.QCheckBox(w.t('Place on two faces/وضع على وشّين'))
             self.flush=W.QCheckBox(w.t('Flush at high end/محاذاة الطرف الأعلى'))
+            self.linkSeat=W.QCheckBox(w.t('Link to supports/ربط بالدعامتين'))
+            self.linkSeat.setToolTip(w.t('Follows both faces. Rotated supports retain their sketch origins when resized./يتبع الوشين ويحافظ على أصل رسم الدعامتين عند تغيير المقاس.'))
+            self.linkSeat.setChecked(True)
+            self.linkSeat.setVisible(False)
+            self.linkSeat.toggled.connect(self.queue)
             self.flush.setChecked(True)
             self.flush.setVisible(False)
             self.seat.toggled.connect(self.seating)
             self.flush.toggled.connect(self.queue)
             lay.addWidget(self.seat)
+            lay.addWidget(self.linkSeat)
             lay.addWidget(self.flush)
             for title,keys in [('Translation · mm/إزاحة مم','XYZ'),('Rotate about center · °/دوران حول المركز بالدرجات','XYZ')]:
                 lay.addWidget(W.QLabel(w.t(title)))
@@ -79,6 +85,11 @@ class Editor(PickPanel):
             self.pin.setChecked(not M.fixed(self.obj))
             self.preview()
         else:
+            if M.seated(self.obj):
+                self.seat.setChecked(True)
+                self.linkSeat.setChecked(True)
+                self.flush.setChecked(self.obj.FlushEnd)
+                self.supports=M.seat_refs(self.obj)
             values=M.values(self.obj)
             self.inverse=M.shift(self.center,values).inverse()
             self.actors=[item for item,name in self.input.items.items() if name in self.members]
@@ -87,8 +98,9 @@ class Editor(PickPanel):
     def seating(self,on):
         self.supports=[]
         self.flush.setVisible(on)
+        self.linkSeat.setVisible(on)
         for field in self.fields:field.setEnabled(not on)
-        if not on:self.choose()
+        if not on:self.setValues(M.values(self.obj))
         else:self.preview()
 
     def pick(self,name,point):
@@ -104,7 +116,7 @@ class Editor(PickPanel):
                 self.info.setText(str(exc))
                 return
             if len(self.supports)==2:self.supports=[]
-            self.supports.append(obj.Shape.getElement(key))
+            self.supports.append((obj,key))
             self.preview()
             return
         selected=M.root(self.w.d.getObject(name))
@@ -131,10 +143,11 @@ class Editor(PickPanel):
         M.validate(obj)
         seated=self.seat.isChecked()
         if seated:
-            for i,face in enumerate(self.supports):self.markShape(face,i,True)
+            faces=[piece.Shape.getElement(key) for piece,key in self.supports]
+            for i,face in enumerate(faces):self.markShape(face,i,True)
             if len(self.supports)<2:
                 raise ValueError(self.w.t('Pick two coplanar supports/اختار وشّين على مستوى واحد')+f' · {len(self.supports)}/2')
-            params=M.seat_panel(obj,self.supports,self.flush.isChecked())
+            params=M.seat_panel(obj,faces,self.flush.isChecked())
             for field,value in zip(self.fields,params):
                 with C.QSignalBlocker(field):field.setValue(value)
         params=[v.value() for v in self.fields]
@@ -153,7 +166,7 @@ class Editor(PickPanel):
             self.changedActors.append((item,item.GetUserMatrix()))
             item.SetUserMatrix(matrix)
         if seated:
-            self.info.setText(self.w.t('Placement only · no mate. Pick again to restart/وضع فقط بدون علاقة · اضغط لإعادة الاختيار'))
+            self.info.setText(self.w.t('Linked · follows both supports/مرتبط · يتبع الدعامتين') if self.linkSeat.isChecked() else self.w.t('Placement only · no mate. Pick again to restart/وضع فقط بدون علاقة · اضغط لإعادة الاختيار'))
             return
         p=pose.multVec(self.center)
         self.handles(p,self.fields[:3])
@@ -167,7 +180,9 @@ class Editor(PickPanel):
         if self.lock:
             M.pin(self.obj,self.pin.isChecked())
             self.result=self.obj
-        else:self.result=M.apply(self.obj,[v.value() for v in self.fields])
+        elif self.seat.isChecked() and self.linkSeat.isChecked():
+            self.result=M.attach(self.obj,self.supports,self.flush.isChecked())
+        else:self.result=M.apply(self.obj,[v.value() for v in self.fields],detach=True)
         self.accept()
 
 def open_editor(w,lock=False):

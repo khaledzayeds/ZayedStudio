@@ -21,8 +21,26 @@ def pin(o,on):
             o.addProperty('App::PropertyBool','AssemblyFixed','Assembly')
         o.AssemblyFixed=on
 
+def seated(o):return bool(getattr(o,'LinkedSeat',False))
+
+def seat_refs(o):
+    result=[]
+    for ref in (o.FirstSupport,o.SecondSupport):
+        if not ref or not ref[1] or 'Invalid' in ref[0].State:
+            raise ValueError('Missing panel support • راجع دعامات اللوح')
+        result.append((ref[0],ref[1][0]))
+    return result
+
 def values(o):
-    return [*o.Translation,*o.RotationXYZ] if ours(o) else [0.]*6
+    if not ours(o):return [0.]*6
+    if seated(o):
+        return seat_panel(o,[obj.Shape.getElement(k) for obj,k in seat_refs(o)],o.FlushEnd)
+    params=[*o.Translation,*o.RotationXYZ]
+    if getattr(o,'HoldOrigin',False):
+        # Keep the sketch origin in place even if a rotation's bounding centre changes.
+        centre=o.MoveSource.Shape.BoundBox.Center
+        params[:3]=list(shift(o.MovePivot,params).multVec(centre)-centre)
+    return params
 
 def shift(center,params):
     x,y,z,rx,ry,rz=params
@@ -121,12 +139,43 @@ def validate(o):
             (hasattr(x,'TabEdge') and o in (x.TabEdge[0],x.SlotFace[0])) for x in o.InList):
         raise ValueError('Part used by a joint or mate • راجع علاقات القطعة قبل التحريك')
 
-def apply(o,params):
+def apply(o,params,detach=False):
     o=root(o)
     validate(o)
     d=o.Document
+    if seated(o) and not detach:raise ValueError('Release the support link first • ألغ الارتباط أولا')
     with M.transaction(d,'Move component',o):
+        if seated(o):
+            o.LinkedSeat=False
+            o.FirstSupport=None
+            o.SecondSupport=None
         return _place(o,params)
+
+def attach(o,refs,flush=True):
+    if len(refs)!=2 or refs[0][0]==refs[1][0]:
+        raise ValueError('Choose two different supports • اختار دعامتين مختلفتين')
+    for base,key in refs:
+        if base.Document!=o.Document or base==o or base in o.InListRecursive or not key.startswith('Face'):
+            raise ValueError('Invalid or cyclic support • مرجع دائري أو غير صالح')
+    if not ours(o):validate(o)
+    elif fixed(o):raise ValueError('Float the panel first')
+    params=seat_panel(o,[base.Shape.getElement(key) for base,key in refs],flush)
+    d=o.Document
+    with M.transaction(d,'Link panel to supports',o):
+        if not ours(o):o=_place(o,params)
+        if not hasattr(o,'LinkedSeat'):
+            for name in ('FirstSupport','SecondSupport'):
+                o.addProperty('App::PropertyLinkSub',name,'Supports')
+            for name in ('LinkedSeat','FlushEnd'):
+                o.addProperty('App::PropertyBool',name,'Supports')
+        for base,key in refs:
+            if ours(base) and not seated(base):hold_origin(base)
+        o.FirstSupport,o.SecondSupport=refs
+        o.FlushEnd=flush
+        o.LinkedSeat=True
+        d.recompute()
+        check(o)
+        return o
 
 def _place(o,params):
     d=o.Document
@@ -140,11 +189,21 @@ def _place(o,params):
         o.Label='Move · '+src.Label
         o.Proxy=Motion()
         redirect(src,o)
+    if getattr(o,'HoldOrigin',False):o.MovePivot=o.MoveSource.Shape.BoundBox.Center
     o.Translation=V(*params[:3])
     o.RotationXYZ=V(*params[3:])
     d.recompute()
     check(o)
     return o
+
+def hold_origin(o):
+    if not ours(o) or seated(o):raise ValueError('Choose a freely placed component')
+    if not hasattr(o,'HoldOrigin'):
+        o.addProperty('App::PropertyBool','HoldOrigin','Assembly')
+        o.addProperty('App::PropertyVector','MovePivot','Assembly')
+    if not o.HoldOrigin:
+        o.MovePivot=o.MoveSource.Shape.BoundBox.Center
+        o.HoldOrigin=True
 
 def send(bodies,rigid=False):
     """Create component placements, retaining the source body and its history."""

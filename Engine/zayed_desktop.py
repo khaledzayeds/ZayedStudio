@@ -540,13 +540,15 @@ class Studio(W.QMainWindow,ExportActions):
         if getattr(self,'edgeEditor',None):return self.edgeEditor.pick(name,point)
         if self.editing() and not name:return
         o=self.d.getObject(name) if name else None
-        if FM.ours(o):
+        if FM.ours(o) and self.tab not in (0,1):
             self.pick(name)
             self.ribbon(6)
             return
         panel=self.v.panels.get(name)
         if panel and (not o or not panel[0].isEqual(o.Shape)):panel=None
-        if not panel and (not o or not (o.TypeId in M.SOLIDS or M.boolean(o) or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids):
+        assembly_face=o and self.tab in (0,1) and (CM.ours(o) or FM.ours(o) or
+            getattr(o,'FollowBase',None) or hasattr(o,'JointSource') or hasattr(o,'LapSource'))
+        if not panel and (not o or not (assembly_face or o.TypeId in M.SOLIDS or M.boolean(o) or BP.ours(o) or VS.feature(o) or F.ours(o) or O.linked(o) or o.TypeId=='Part::Feature') or not o.Shape.Solids):
             return self.pick(name)
         if not hasattr(self,'faceIndex'):self.faceIndex=O.FaceIndex()
         self.faceIndex.prism=panel[1] if panel else None
@@ -827,6 +829,16 @@ class Studio(W.QMainWindow,ExportActions):
     def elementFields(self,s,f,field):
         if not s.GeometryCount:return
         if self.element>=s.GeometryCount:self.element=0
+        named=[(name,s.Constraints[idx].First) for idx,name,_,_ in M.dimensions(s)
+               if idx>=0 and s.Constraints[idx].Name and 0<=s.Constraints[idx].First<s.GeometryCount]
+        if named:
+            jump=W.QComboBox()
+            jump.setObjectName('namedDimensions')
+            jump.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            jump.addItem(self.t('Find dimension/اختار بُعد'),-1)
+            for name,edge in named:jump.addItem(name,edge)
+            jump.activated.connect(lambda index:self.focusElement(jump.itemData(index)) if index else None)
+            f.addWidget(jump)
         i=self.element
         geom=s.Geometry[i]
         group=SS.pattern_for(s,i)
@@ -1042,7 +1054,8 @@ class Studio(W.QMainWindow,ExportActions):
         if J.root(self.d) or S.sheet(self.d) or self.d.getObject('BoxParameters'):raise ValueError(self.t('Start a new part/افتح بارت جديد'))
         self.pending=None;self.support=None
         self.sketchBody=self.activeBody()
-        if len(M.bodies(self.d))>1 and not self.sketchBody:raise ValueError(self.t('Select body/اختار جسم'))
+        if not self.face and not self.editing() and len(M.bodies(self.d))>1 and not self.sketchBody:
+            raise ValueError(self.t('Select body/اختار جسم'))
         seq=M.features(self.sketchBody) if self.sketchBody else []
         if self.editing():
             s=self.item()

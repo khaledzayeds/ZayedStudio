@@ -317,6 +317,7 @@ class Status(Panel):
                 drive=getattr(obj,'DriveType','')
                 state=(drive or getattr(obj,'RelationKind','') or t('Mate/تركيب'))+' · '+obj.MateBase[0].Label
                 if drive:state+=' · '+str(2 if drive=='Cylindrical' else 1)+t(' driven axes/ محاور حركة')
+            elif CM.seated(obj):state=t('Linked seat/ارتكاز مرتبط')+' · '+' + '.join(x.Label for x,k in CM.seat_refs(obj))
             elif CM.fixed(obj):state=t('Fixed/ثابت')
             elif getattr(obj,'FollowBase',None):state=t('Rigid/ثابت مع')+' · '+obj.FollowBase.Label
             elif ops.ours(obj):state=t('Linked/مرتبط')+' · '+obj.ArraySource.Label

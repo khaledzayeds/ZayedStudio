@@ -148,7 +148,7 @@ def run(w):
     w.dirty=False
     print('PASS END')
 
-def capture(w):
+def capture(w,filename='House59.png'):
     from vtkmodules.vtkRenderingCore import vtkWindowToImageFilter
     from vtkmodules.util.numpy_support import vtk_to_numpy
     import numpy as np
@@ -172,4 +172,4 @@ def capture(w):
     p=G.QPainter(im)
     p.drawImage(v.mapTo(w,C.QPoint()),image)
     p.end()
-    assert im.save(str(root/'House59.png'))
+    assert im.save(str(root/filename))
