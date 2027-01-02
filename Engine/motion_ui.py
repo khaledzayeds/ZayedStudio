@@ -24,10 +24,20 @@ class Editor(PickPanel):
         for obj in objects:self.parts.addItem(('⚓ ' if M.fixed(obj) else '')+obj.Label)
         lay.addWidget(self.parts)
         self.fields=[]
+        self.supports=[]
+        self.seat=None
         if lock:
             self.pin=W.QCheckBox(w.t('Fixed in assembly/ثابتة في التجميع'))
             lay.addWidget(self.pin)
         else:
+            self.seat=W.QCheckBox(w.t('Place on two faces/وضع على وشّين'))
+            self.flush=W.QCheckBox(w.t('Flush at high end/محاذاة الطرف الأعلى'))
+            self.flush.setChecked(True)
+            self.flush.setVisible(False)
+            self.seat.toggled.connect(self.seating)
+            self.flush.toggled.connect(self.queue)
+            lay.addWidget(self.seat)
+            lay.addWidget(self.flush)
             for title,keys in [('Translation · mm/إزاحة مم','XYZ'),('Rotate about center · °/دوران حول المركز بالدرجات','XYZ')]:
                 lay.addWidget(W.QLabel(w.t(title)))
                 form=W.QFormLayout()
@@ -35,6 +45,7 @@ class Editor(PickPanel):
                 for k in keys:
                     angle=len(self.fields)>=3
                     field=w.spin(0,-360 if angle else -1e6,angle)
+                    field.setDecimals(9)
                     field.setKeyboardTracking(False)
                     self.fields.append(field)
                     field.valueChanged.connect(self.queue)
@@ -42,13 +53,15 @@ class Editor(PickPanel):
                     if angle:
                         field.setMaximum(360)
                         bar=W.QSlider(C.Qt.Horizontal)
+                        self.seat.toggled.connect(bar.setDisabled)
                         bar.setRange(-360,360)
                         bar.valueChanged.connect(field.setValue)
                         def sync(value,b=bar):
                             with C.QSignalBlocker(b):b.setValue(round(value))
                         field.valueChanged.connect(sync)
                         form.addRow(bar)
-            w.button(lay,'Reset position/إعادة الموضع',lambda:self.setValues([0]*6))
+            reset=w.button(lay,'Reset position/إعادة الموضع',lambda:self.setValues([0]*6))
+            self.seat.toggled.connect(reset.setDisabled)
         self.parts.setCurrentIndex(objects.index(selected) if selected in objects else 0)
         self.parts.currentIndexChanged.connect(self.choose)
         self.choose()
@@ -58,6 +71,7 @@ class Editor(PickPanel):
         self.preview()
 
     def choose(self,*_):
+        self.supports=[]
         self.obj=self.objects[self.parts.currentIndex()]
         self.members={x.Name for x in M.branch(self.obj)}
         self.center=(self.obj.MoveSource if M.ours(self.obj) else self.obj).Shape.BoundBox.Center
@@ -70,8 +84,29 @@ class Editor(PickPanel):
             self.actors=[item for item,name in self.input.items.items() if name in self.members]
             self.setValues(values)
 
+    def seating(self,on):
+        self.supports=[]
+        self.flush.setVisible(on)
+        for field in self.fields:field.setEnabled(not on)
+        if not on:self.choose()
+        else:self.preview()
+
     def pick(self,name,point):
         if not name:return
+        if self.seat and self.seat.isChecked():
+            import face_ops
+            if name in self.members:
+                self.info.setText(self.w.t('Pick a different component/اختار قطعة تانية'))
+                return
+            obj=self.w.d.getObject(name)
+            try:key=face_ops.nearest(obj,point)
+            except ValueError as exc:
+                self.info.setText(str(exc))
+                return
+            if len(self.supports)==2:self.supports=[]
+            self.supports.append(obj.Shape.getElement(key))
+            self.preview()
+            return
         selected=M.root(self.w.d.getObject(name))
         for i,obj in enumerate(self.objects):
             if obj==selected:
@@ -94,6 +129,14 @@ class Editor(PickPanel):
             self.info.setText(self.w.t('Currently fixed/ثابتة حاليًا' if M.fixed(obj) else 'Currently free/حرة حاليًا'))
             return
         M.validate(obj)
+        seated=self.seat.isChecked()
+        if seated:
+            for i,face in enumerate(self.supports):self.markShape(face,i,True)
+            if len(self.supports)<2:
+                raise ValueError(self.w.t('Pick two coplanar supports/اختار وشّين على مستوى واحد')+f' · {len(self.supports)}/2')
+            params=M.seat_panel(obj,self.supports,self.flush.isChecked())
+            for field,value in zip(self.fields,params):
+                with C.QSignalBlocker(field):field.setValue(value)
         params=[v.value() for v in self.fields]
         pose=M.shift(self.center,params)
         change=pose.multiply(self.inverse)
@@ -109,6 +152,9 @@ class Editor(PickPanel):
         for item in self.actors:
             self.changedActors.append((item,item.GetUserMatrix()))
             item.SetUserMatrix(matrix)
+        if seated:
+            self.info.setText(self.w.t('Placement only · no mate. Pick again to restart/وضع فقط بدون علاقة · اضغط لإعادة الاختيار'))
+            return
         p=pose.multVec(self.center)
         self.handles(p,self.fields[:3])
         self.dimension(p,'X',self.fields[0],105,70)

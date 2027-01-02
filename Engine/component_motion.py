@@ -165,3 +165,36 @@ def send(bodies,rigid=False):
             obj.Label=('Rigid · ' if parent(obj) else 'Component · ')+b.Label
             result.append(obj)
     return result
+
+def seat_panel(obj,faces,flush=True):
+    """One-shot placement of an XY rectangular blank across two parallel supports."""
+    src=obj.MoveSource if ours(obj) else obj
+    box=src.Shape.BoundBox
+    lx,ly,t=box.XLength,box.YLength,box.ZLength
+    if t>=min(lx,ly) or abs(src.Shape.Volume-lx*ly*t)>1e-5:
+        raise ValueError('Use a rectangular XY blank • اختار لوح مستطيل أفقي')
+    a,b=faces
+    z=a.normalAt(0,0)
+    if not all(isinstance(f.Surface,Part.Plane) for f in faces) or (z-b.normalAt(0,0)).Length>1e-8:
+        raise ValueError('Choose parallel support faces pointing the same way • اختار وشين متوازيين في نفس الاتجاه')
+    if abs(z.dot(b.CenterOfMass-a.CenterOfMass))>1e-7:
+        raise ValueError('Faces must be coplanar • الوشين لازم يكونوا على مستوى واحد')
+    edge=max((e for e in a.Edges if isinstance(e.Curve,Part.Line)),key=lambda e:e.Length,default=None)
+    if not edge:raise ValueError('Select a face with a straight edge')
+    x=edge.tangentAt(edge.FirstParameter)
+    if x.z < -1e-9 or (abs(x.z)<1e-9 and (x.x if abs(x.x)>1e-9 else x.y)<0):x=-x
+    y=z.cross(x)
+    y.normalize()
+    if abs(y.dot(b.CenterOfMass-a.CenterOfMass))<1e-6:
+        raise ValueError('Select two separate supports • اختار دعامتين منفصلتين')
+    vertices=[v.Point for f in faces for v in f.Vertexes]
+    def span(axis):
+        p=[v.dot(axis) for v in vertices]
+        return min(p),max(p)
+    left,right=span(x)
+    low,high=span(y)
+    if lx<right-left-1e-7 or ly<high-low-1e-7:
+        raise ValueError('Blank too small to span supports • اللوح أصغر من المسافة المطلوبة')
+    target=x*(right-lx/2 if flush else (left+right)/2)+y*((low+high)/2)+z*(a.CenterOfMass.dot(z)+t/2)
+    yaw,pitch,roll=A.Rotation(x,y,z,'ZXY').getYawPitchRoll()
+    return [*(target-box.Center),roll,pitch,yaw]

@@ -33,20 +33,31 @@ def straight(edge):
 
 def contacts(objects):
     """Suggest long donor edges on contacting planar receivers. Preview still validates every cut."""
-    rows=[(o,o.Shape) for o in objects if len(o.Shape.Solids)==1]
-    for donor,a in rows:
-        for base,b in rows:
-            if donor==base or not a.BoundBox.intersect(b.BoundBox):continue
-            for i,end in enumerate(a.Faces,1):
-                if not planar(end):continue
-                longest=max((e for e in end.Edges if straight(e)),key=lambda e:e.Length,default=None)
-                if not longest or longest.Length**2<end.Area*1.5:continue
-                n=end.normalAt(0,0)
-                for j,face in enumerate(b.Faces,1):
-                    if not planar(face) or face.Area<end.Area-EPS or n.dot(face.normalAt(0,0))>-1+EPS:continue
-                    if abs((end.CenterOfMass-face.CenterOfMass).dot(n))>EPS:continue
-                    if abs(end.common(face).Area-end.Area)>EPS:continue
-                    index=next(k for k,e in enumerate(a.Edges,1) if e.isSame(longest))
+    rows=[]
+    for obj in objects:
+        shape=obj.Shape
+        if len(shape.Solids)!=1:continue
+        faces=[]
+        for i,face in enumerate(shape.Faces,1):
+            if planar(face):
+                faces.append((i,face,face.normalAt(0,0),face.CenterOfMass,face.Area))
+        rows.append((obj,shape,shape.BoundBox,faces))
+    for donor,a,box,ends in rows:
+        # Exact rotations can leave a sub-micron gap between the bounding boxes.
+        candidates=[(base,faces) for base,_,other,faces in rows if base!=donor and
+                    all(getattr(box,k+'Max')+EPS>=getattr(other,k+'Min') and
+                        getattr(other,k+'Max')+EPS>=getattr(box,k+'Min') for k in 'XYZ')]
+        if not candidates:continue
+        edges=a.Edges
+        for _,end,n,centre,area in ends:
+            longest=max((e for e in end.Edges if straight(e)),key=lambda e:e.Length,default=None)
+            if not longest or longest.Length**2<area*1.5:continue
+            for base,faces in candidates:
+                for j,face,normal,point,size in faces:
+                    if size<area-EPS or n.dot(normal)>-1+EPS:continue
+                    if abs((centre-point).dot(n))>EPS:continue
+                    if abs(end.common(face).Area-area)>EPS:continue
+                    index=next(k for k,e in enumerate(edges,1) if e.isSame(longest))
                     yield (donor,'Edge'+str(index)),(base,'Face'+str(j))
 
 def frame(edge,contact,z,side):
