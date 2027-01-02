@@ -31,6 +31,24 @@ def planar(face):
 def straight(edge):
     return isinstance(edge.Curve,Part.Line)
 
+def contacts(objects):
+    """Suggest long donor edges on contacting planar receivers. Preview still validates every cut."""
+    rows=[(o,o.Shape) for o in objects if len(o.Shape.Solids)==1]
+    for donor,a in rows:
+        for base,b in rows:
+            if donor==base or not a.BoundBox.intersect(b.BoundBox):continue
+            for i,end in enumerate(a.Faces,1):
+                if not planar(end):continue
+                longest=max((e for e in end.Edges if straight(e)),key=lambda e:e.Length,default=None)
+                if not longest or longest.Length**2<end.Area*1.5:continue
+                n=end.normalAt(0,0)
+                for j,face in enumerate(b.Faces,1):
+                    if not planar(face) or face.Area<end.Area-EPS or n.dot(face.normalAt(0,0))>-1+EPS:continue
+                    if abs((end.CenterOfMass-face.CenterOfMass).dot(n))>EPS:continue
+                    if abs(end.common(face).Area-end.Area)>EPS:continue
+                    index=next(k for k,e in enumerate(a.Edges,1) if e.isSame(longest))
+                    yield (donor,'Edge'+str(index)),(base,'Face'+str(j))
+
 def frame(edge,contact,z,side):
     """Map distance on the tab centreline and transverse offset to the end face."""
     if straight(edge):
@@ -128,6 +146,14 @@ def inclined(a,edge,z,params):
         return section(left,right,lo,hi,y).extrude(z*h)
     return edge.Length,t/k,block,d.dot(y)/k,None,tongue
 
+def dovetail(axes,z,left,right,t,depth,gap):
+    p,x,y=axes
+    # 1:6 flare per side, inserted normal to the common sheet.
+    delta=depth/6
+    points=[p+x*u+z*h for u,h in ((left-gap/2,0),(right+gap/2,0),
+            (right+gap/2+delta,depth),(left-gap/2-delta,depth))]
+    return Part.Face(Part.makePolygon(points+[points[0]])).extrude(y*t)
+
 def build(tab,slot,params,handles=None):
     donor,key=tab
     base,facekey=slot
@@ -162,12 +188,26 @@ def build(tab,slot,params,handles=None):
     require(1<=n<=100 and min(start,end,diam)>=0 and min(w,h,t+gap,w+gap)>EPS
             and h<=stock+EPS,'Check width, depth and fit • راجع عرض وعمق اللسان والخلوص')
     pitch=(length-start-end)/n
+    mode=params['Fastener']
+    require(mode in range(6),'Unknown joint profile')
+    if mode in (3,4,5):
+        require(contact and axes and abs(slope)<EPS and not diam,'Select square stock without relief')
+    if mode==3:
+        w=pitch/2
+        require(abs(stock-h)<EPS,'Finger joints require through depth')
+    if mode==4:
+        require(params['Depth']>0 and h<stock-EPS and pitch>w+h/3+max(0,gap)+EPS,
+                'Set dovetail depth and reduce width or count')
+        p,x,y=axes
+        extents=[(v.Point-p).dot(y) for v in b.Vertexes]
+        require(abs(min(extents))<EPS and abs(max(extents)-t)<EPS,
+                'Use coplanar boards of equal thickness')
+    if mode==5:require(0<h<stock-EPS,'Set a blind mortise depth below stock thickness')
     require(pitch>w+max(0,gap)+diam+EPS,'Reduce count or width • قلل العدد أو العرض')
     require(not diam or (straight(edge) and diam<=min(w+gap,t+gap)),
             'Use a smaller cutter on straight tabs only')
-    mode=params['Fastener']
-    if mode:
-        require(axes and abs(slope)<EPS and stock==h and not diam,
+    if mode in (1,2):
+        require(axes and abs(slope)<EPS and abs(stock-h)<EPS and not diam,
                 'Fasteners need straight square stock, through depth and no relief')
         require(mode==1 and n%2==0 or mode==2 and w>t+max(0,gap) and gap>=0,
                 'Nut: even tab count. Wedge: width above stock, nonnegative gap.')
@@ -179,6 +219,7 @@ def build(tab,slot,params,handles=None):
         u=start+pitch*(i+.5)
         left,right=u-w/2,u+w/2
         tongue=block(left,right,0,t,h,shift) if contact else tilted(left,right,h)
+        if mode==4:tongue=dovetail(axes,z,left,right,t,h,0)
         if handles is not None:handles.append(tongue.CenterOfMass)
         if i in skipped:continue
         if contact:
@@ -189,6 +230,12 @@ def build(tab,slot,params,handles=None):
                     'Tab off edge • اللسان خارج منطقة التلامس')
         tabs.append(tongue)
         tool=block(left-gap/2,right+gap/2,min(0,shift)-gap/2,t+max(0,shift)+gap/2,h)
+        if mode==4:tool=dovetail(axes,z,left,right,t,h,gap)
+        if mode==3:
+            # Limit relief to material on the sides of an outside corner.
+            p,x,y=axes
+            extents=[(v.Point-p).dot(y) for v in b.Vertexes]
+            tool=block(left-gap/2,right+gap/2,max(min(extents),-gap/2),min(max(extents),t+gap/2),h)
         if diam:
             corners=[v.Point for v in tool.Vertexes if abs((v.Point-face.CenterOfMass).dot(z))<EPS]
             relief=[Part.makeCylinder(diam/2,h,p,z) for p in corners]
@@ -236,30 +283,74 @@ class Result:
             o.Shape=Part.makeCompound(solids[2:]) if len(solids)>2 else Part.Shape()
         else:o.Shape=solids[o.Side]
 
-def apply(tab,slot,params,edit=None):
+def _store(tab,slot,params,edit=None):
     d=tab[0].Document
-    with M.transaction(d,'Smart Joinery'):
-        o=edit or d.addObject('Part::FeaturePython','SmartJoint')
-        if not edit:
-            o.Proxy=Joint()
-            o.Visibility=False
-            for k in ('TabEdge','SlotFace'):o.addProperty('App::PropertyLinkSub',k,'Sources')
-            for k,v in DEFAULTS.items():
-                typ={int:'Integer',float:'Float',bool:'Bool',tuple:'IntegerList'}[type(v)]
-                o.addProperty('App::Property'+typ,k,'Joint')
-            labels=['TabResult','SlotResult']
-            if params.get('Fastener')==2:labels.append('WedgeKeys')
-            for i,label in enumerate(labels):
-                obj=d.addObject('Part::FeaturePython',label)
-                obj.addProperty('App::PropertyLink','JointSource','Sources').JointSource=o
-                obj.addProperty('App::PropertyInteger','Side','Sources').Side=i
-                obj.Proxy=Result()
-        if edit:
-            require((o.Fastener==2)==(params.get('Fastener',o.Fastener)==2),'Create a new joint to change key ownership')
-        if not hasattr(o,'Skipped'):o.addProperty('App::PropertyIntegerList','Skipped','Joint')
-        if not hasattr(o,'FollowFace'):
-            o.addProperty('App::PropertyBool','FollowFace','Joint')
-            o.FollowFace=True
-        o.TabEdge,o.SlotFace=tab,slot
-        for k,v in params.items():setattr(o,k,v)
+    o=edit or d.addObject('Part::FeaturePython','SmartJoint')
+    if not edit:
+        o.Proxy=Joint()
+        o.Visibility=False
+        for k in ('TabEdge','SlotFace'):o.addProperty('App::PropertyLinkSub',k,'Sources')
+        for k,v in DEFAULTS.items():
+            typ={int:'Integer',float:'Float',bool:'Bool',tuple:'IntegerList'}[type(v)]
+            o.addProperty('App::Property'+typ,k,'Joint')
+        labels=['TabResult','SlotResult']
+        if params.get('Fastener')==2:labels.append('WedgeKeys')
+        for i,label in enumerate(labels):
+            obj=d.addObject('Part::FeaturePython',label)
+            obj.addProperty('App::PropertyLink','JointSource','Sources').JointSource=o
+            obj.addProperty('App::PropertyInteger','Side','Sources').Side=i
+            obj.Proxy=Result()
+    if edit:
+        require((o.Fastener==2)==(params.get('Fastener',o.Fastener)==2),'Create a new joint to change key ownership')
+    if not hasattr(o,'Skipped'):o.addProperty('App::PropertyIntegerList','Skipped','Joint')
+    if not hasattr(o,'FollowFace'):
+        o.addProperty('App::PropertyBool','FollowFace','Joint')
+        o.FollowFace=True
+    o.TabEdge,o.SlotFace=tab,slot
+    for k,v in params.items():setattr(o,k,v)
     return o
+
+def apply(tab,slot,params,edit=None):
+    with M.transaction(tab[0].Document,'Smart Joinery'):
+        return _store(tab,slot,params,edit)
+
+def receiver_ref(original,current):
+    obj,key=original
+    if obj is current:return original
+    face=obj.Shape.getElement(key)
+    normal=face.normalAt(0,0)
+    matches=[]
+    for j,f in enumerate(current.Shape.Faces,1):
+        if (planar(f) and f.normalAt(0,0).dot(normal)>1-EPS and
+            abs(normal.dot(f.CenterOfMass-face.CenterOfMass))<EPS and face.common(f).Area>EPS):
+            matches.append('Face'+str(j))
+    require(len(matches)==1,'Receiver face changed · review the contacts individually')
+    return current,matches[0]
+
+def batch(pairs,params,commit=False):
+    """Multiple independent donors on one receiver. Rebind after each cut."""
+    from types import SimpleNamespace
+    from contextlib import nullcontext
+    require(pairs and params.get('Fastener',0) in (0,3),'Choose tab or finger joints')
+    receiver=pairs[0][1][0]
+    require(all(slot[0]==receiver and tab[0]!=receiver for tab,slot in pairs),
+            'Choose one common receiver • اختر لوح استقبال واحدًا')
+    require(len({tab[0].Name for tab,_ in pairs})==len(pairs),
+            'Choose one edge per donor • اختر حافة واحدة لكل لوح')
+    d=receiver.Document
+    shapes=[]
+    current=receiver
+    with M.transaction(d,'Batch joinery') if commit else nullcontext():
+        for tab,slot in pairs:
+            target=receiver_ref(slot,current)
+            if commit:
+                joint=_store(tab,target,params)
+                d.recompute()
+                require('Invalid' not in joint.State,joint.getStatusString())
+                current=next(o for o in joint.InList if getattr(o,'Side',None)==1)
+                require('Invalid' not in current.State,'Invalid receiver')
+            else:
+                donor,plate=build(tab,target,params)
+                shapes.append(donor)
+                current=SimpleNamespace(Shape=plate)
+        return joint if commit else shapes+[current.Shape]

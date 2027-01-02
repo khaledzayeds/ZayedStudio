@@ -48,6 +48,9 @@ class Panel(W.QWidget):
         for widget in self.locked:widget.setEnabled(False)
         w.tools.show()
         w.edgeEditor=self
+        if hasattr(w,'guidance'):
+            w.guidance.setText(self.hint)
+            for button in w.selectionActions.values():button.hide()
         w.commandPage.setWidget(self)
         w.managerPage(True)
         w.commandPage.verticalScrollBar().setValue(0)
@@ -55,7 +58,8 @@ class Panel(W.QWidget):
         w.v.featurePanel=self
         w.v.installEventFilter(self)
         w.tree.installEventFilter(self)
-        w.statusBar().showMessage(self.hint)
+        w.statusBar().showMessage(w.t('Esc to cancel · Middle drag to orbit/إلغاء بـ Esc · اسحب بالبكرة للدوران')
+                                  if hasattr(w,'guidance') else self.hint)
         self.ready=True
 
     def start(self):
@@ -205,6 +209,7 @@ class Panel(W.QWidget):
         w.tree.removeEventFilter(self)
         w.v.removeEventFilter(self)
         w.v.featurePanel=w.edgeEditor=None
+        if hasattr(w,'guidance'):w.guideSelection()
         self.hide()
         self.escape.setEnabled(False)
         self.escape.deleteLater()

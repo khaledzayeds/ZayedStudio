@@ -78,6 +78,7 @@ class Canvas(QVTKRenderWindowInteractor):
         self.panels={}
         self.notes.set()
         self.cancel(redraw=False);self.highlight=None;self.solidPreview=[];self.hidden=[]
+        self.viewStyle={}
         self.r.RemoveAllViewProps();self.items={};self.scene=[]
         bounds=[]
         for index,o in enumerate(objects):
@@ -86,7 +87,9 @@ class Canvas(QVTKRenderWindowInteractor):
             if s.isNull():continue
             bb=s.BoundBox
             bounds.append((bb.XMin,bb.XMax,bb.YMin,bb.YMax,bb.ZMin,bb.ZMax))
-            tint=((.22,.69,.78),(.32,.76,.79),(.21,.59,.72),(.36,.68,.82))[index%4] if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
+            import zlib
+            shade=zlib.crc32(o.Name.encode('utf8'))%5
+            tint=((.22,.69,.78),(.36,.82,.72),(.17,.49,.69),(.44,.71,.91),(.27,.56,.56))[shade] if not hasattr(o,'PanelIndex') else [(.89,.60,.32),(.97,.76,.47),(.80,.47,.23)][o.PanelIndex//2]
             import part_refs
             support=part_refs.original(o)
             profile=getattr(o,'VectorProfile',None)

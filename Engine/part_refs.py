@@ -21,6 +21,9 @@ def trace(o):
         src=mobile(o)
         if src:
             delta=delta.multiply(o.Shape.Placement.multiply(src.Shape.Placement.inverse()))
+        elif getattr(o,'LapSource',None):
+            src=o.LapSource.LapParts[o.Side]
+            joints+=1
         elif getattr(o,'JointSource',None) and o.Side in (0,1):
             src=(o.JointSource.TabEdge,o.JointSource.SlotFace)[o.Side][0]
             if o.Side==0:

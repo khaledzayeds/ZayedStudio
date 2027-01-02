@@ -6,9 +6,9 @@ SPACES=[
  ('Nesting/توزيع الألواح',[26,27,28]),
  ('Manufacture/التصنيع',[5,29,30,31])]
 MORE=[
- ('Mates/العلاقات','Distance mate|Angle mate|Parallel mate|Width mate|Hinge mate|Slider|Ball joint|Gear mate|Limit travel|Mate references'),
- ('Joinery/التعشيقات','Finger joint|Half lap|Dovetail|Mortise and tenon|Dogbone|Joint clearance|Batch joints'),
- ('Motion/الحركة','Motion study|Assembly sequence|Collision during motion|Exploded steps|Parts list'),
+ ('Mates/العلاقات','Hinge mate|Slider|Ball joint|Gear mate|Limit travel|Mate references'),
+ ('Joinery/التعشيقات','Mortise and tenon|Dogbone|Joint clearance'),
+ ('Motion/الحركة','Motion study|Collision during motion|Exploded steps|Parts list'),
  ('Slice setup/إعداد الشرائح','Link design|Import STL|Parallel slices|Horizontal slices|Angled slices|Radial slices|Waffle grid|Stacked layers|Thickness|Spacing|Count|Slice preview'),
  ('Shape/تشكيل','Wave brush|Smooth brush|Mask|Pattern layer|Image relief|Text relief|Outer profile|Straight trim|Arc trim|Circle trim|Flat zone'),
  ('Supports/الدعامات','Add shelf|Shelf slots|Back rails|Back panel|Individual brackets|Alignment pins|Mounting holes|Fasteners'),

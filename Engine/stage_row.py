@@ -1,6 +1,7 @@
 """One compact command row. Each entry routes to the existing command factory."""
 from PySide6 import QtCore as C,QtWidgets as W
 import workspace_ui as UI
+import mate_rules
 from studio_catalog import SPACES
 Q=C.Qt
 
@@ -15,8 +16,13 @@ SKETCH=[
  ('Edit/تعديل',[],[(1,k) for k in ('Normal','Extrude','Finish','Cancel')])]
 ASSEMBLY=[
  ('Components/المكوّنات',[6],[(6,k) for k in ('Insert part','Move component','Fix or float','Rigid link')]),
- ('Mates & Joinery/العلاقات والتعشيق',[],[(6,k) for k in ('Mate faces','Link dimensions','Slot mate','Concentric','Smart Joinery')]),
- ('Review/المراجعة',[],[(6,k) for k in ('Interference','Explode')])]
+ ('Mates & Joinery/العلاقات والتعشيق',[6],[(6,k) for k in ('Mate faces','Link dimensions','Slot mate','Concentric','Smart Joinery')]),
+ ('Review/المراجعة',[6],[(6,k) for k in ('Interference','Explode')])]
+MATES={key for _,key in ASSEMBLY[1][2]}|{label.split('/')[0] for label in mate_rules.LABELS.values()}|{'Drive joint','Joint preview','Cross lap','Batch joints'}
+REVIEW={'Assembly status','Assembly sequence','Interference','Explode','Assemble','Hide component','Transparent','Isolate','Show all','Insertion check'}
+def assembly_group(key):
+    return ASSEMBLY[1 if key in MATES else 2 if key in REVIEW else 0][0]
+
 ROWS={0:DESIGN,1:ASSEMBLY,2:[],3:[('Layout/التوزيع',[],[(5,'Prepare for laser')])],
       4:[('Laser/الليزر',[],[(5,'Prepare for laser'),(5,'DXF')]),
          ('Exchange/تبادل الملفات',[],[(5,k) for k in ('STEP','STL','Blender .blend')]),
@@ -116,6 +122,7 @@ def arrange(w,tabs,run_key):
         menu=W.QMenu(more)
         for page in pages:
             rest=[(k,label) for k,(label,_) in commands(page).items() if (page,k) not in shown and (page,k)!=(0,'Curves') and k not in EXPORT]
+            if page==6:rest=[(k,label) for k,label in rest if assembly_group(k)==title]
             if not rest:continue
             parent=menu if page==pages[0] else menu.addMenu(w.t(tabs[page]))
             submenus={}

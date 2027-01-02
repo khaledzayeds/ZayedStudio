@@ -53,7 +53,34 @@ def read(path,d,visible):
         if previous:A.setActiveDocument(previous.Name)
 
 
-def insert(d,parts,delta):
+def replacement_link(obj,path,delta):
+    if not hasattr(obj,'OriginFile'):
+        obj.addProperty('App::PropertyString','OriginFile','Component')
+        obj.addProperty('App::PropertyVector','InsertionDelta','Component')
+    obj.OriginFile=str(Path(path).resolve())
+    obj.InsertionDelta=delta
+
+def replace(obj,shape,path):
+    if not getattr(obj,'InsertedSolid',False) or len(shape.Solids)!=1 or not shape.isValid():
+        raise ValueError('Select an imported solid and a valid replacement')
+    d=obj.Document
+    delta=getattr(obj,'InsertionDelta',None)
+    with M.transaction(d,'Update component',obj):
+        pose=obj.Placement
+        obj.Shape=shape
+        if delta is None:
+            obj.Placement=pose
+            delta=pose.Base-shape.Placement.Base
+        else:
+            pose=obj.Placement
+            pose.Base=pose.Base+delta
+            obj.Placement=pose
+        replacement_link(obj,path,delta)
+        d.recompute()
+        bad=[x.Label for x in obj.InListRecursive if 'Invalid' in x.State]
+        if bad:raise ValueError('Broken references · '+', '.join(bad))
+
+def insert(d,parts,delta,path=None):
     if not parts:raise ValueError('No visible solids • لا توجد أجسام ظاهرة')
     result=[]
     with M.transaction(d,'Insert parts'):
@@ -62,6 +89,7 @@ def insert(d,parts,delta):
             obj=d.addObject('Part::Feature','Component')
             obj.addProperty('App::PropertyBool','InsertedSolid','Component')
             obj.InsertedSolid=True
+            if path and len(parts)==1:replacement_link(obj,path,delta)
             obj.Label=label+' · '+obj.Name
             obj.Shape=shape
             pose=obj.Placement
@@ -132,7 +160,7 @@ def load(w):
             self.info.setText(f'{b.XLength:g} × {b.YLength:g} × {b.ZLength:g} mm')
 
         def commit(self):
-            self.objects=insert(w.d,parts,self.delta())
+            self.objects=insert(w.d,parts,self.delta(),path)
             self.accept()
 
     dlg=Insert()

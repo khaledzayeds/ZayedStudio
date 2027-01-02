@@ -174,7 +174,7 @@ def shell(w,example):
     compact=w.screen().availableGeometry().width()<1250
     logo=W.QLabel('Z' if compact else 'Z   Zayed Studio')
     logo.setStyleSheet('font:bold 17px Segoe UI;color:#43e1c2;padding:0 9px')
-    logo.setToolTip('Zayed Studio 0.56 · 2')
+    logo.setToolTip('Zayed Studio 0.57 · Assembly')
     w.head.addWidget(logo)
     menu=W.QMenuBar();menu.setNativeMenuBar(False);w.mainMenu=menu
     for label,items in [
@@ -222,7 +222,7 @@ def shell(w,example):
     w.roadmap.hide()
     w.button(w.head,'AR · EN/EN · AR',w.language,'quick')
     w.spaces=[]
-    w.utility.addSpacing(118)
+    if not compact:w.utility.addSpacing(118)
     w.utility.addStretch()
     for (label,ids),num in zip(SPACES,['1','2','','3','4']):
         index=0 if num=='1' else ids[0]

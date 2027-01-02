@@ -42,13 +42,20 @@ class Editor(Panel):
             self.pickers.append((btn,combo))
             side.addWidget(combo)
             combo.currentIndexChanged.connect(lambda _,j=i:self.select(j))
+        if not edit:
+            self.suggestions=W.QComboBox()
+            self.suggestions.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            side.addWidget(self.suggestions)
+            self.suggestions.hide()
+            self.suggestions.activated.connect(self.useContact)
+            w.button(side,'Find contacts/اكتشاف التلامس',self.findContacts)
         self.activate(0)
         form=W.QFormLayout()
         form.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
         side.addLayout(form)
         values=J.settings(edit) if edit else J.DEFAULTS
         self.mode=W.QComboBox()
-        for i,label in enumerate(('Tab and slot/لسان وفتحة','Captive nut/صامولة محبوسة','Wedge keys/مفاتيح إسفينية')):
+        for i,label in enumerate(('Tab and slot/لسان وفتحة','Captive nut/صامولة محبوسة','Wedge keys/مفاتيح إسفينية','Finger joint/تعشيق أصابع','Dovetail/ذيل حمامة','Blind mortise/نقر غير نافذ')):
             if not edit or (i==2)==(edit.Fastener==2):self.mode.addItem(w.t(label),i)
         self.mode.setCurrentIndex(self.mode.findData(values['Fastener']))
         side.insertWidget(0,self.mode)
@@ -97,6 +104,22 @@ class Editor(Panel):
         self.reset=w.button(layout,'Restore all tabs/استعادة كل الألسنة',self.restore)
         self.reset.setVisible(bool(self.skipped))
 
+    def findContacts(self):
+        self.suggestions.clear()
+        self.options=[]
+        for tab,slot in J.contacts(self.objects):
+            self.options.append((tab,slot))
+            self.suggestions.addItem(tab[0].Label+' · '+tab[1]+' → '+slot[0].Label+' · '+slot[1])
+        self.suggestions.setVisible(bool(self.options))
+        if self.options:self.useContact(0)
+        else:self.info.setText(self.w.t('No full flat contacts · pick manually/لا يوجد تلامس مستوٍ كامل · اختر يدويًا'))
+
+    def useContact(self,index):
+        for (_,combo),(obj,key) in zip(self.pickers,self.options[index]):
+            combo.setCurrentIndex(next(i for i in range(1,combo.count()) if combo.itemData(i)==(obj.Name,key)))
+        self.activate(0)
+        self.queue()
+
     def restore(self):
         self.skipped.clear()
         self.queue()
@@ -119,8 +142,10 @@ class Editor(Panel):
         mode=self.mode.currentData()
         for k in ('Bore','NutWidth','NutDepth'):self.form.setRowVisible(self.inputs[k],mode==1)
         for k in ('Depth','ToolDiameter'):
-            if mode:self.inputs[k].setValue(0)
-            self.form.setRowVisible(self.inputs[k],mode==0)
+            allowed=mode==0 or (k=='Depth' and mode in (4,5))
+            if not allowed:self.inputs[k].setValue(0)
+            self.form.setRowVisible(self.inputs[k],allowed)
+        self.form.setRowVisible(self.inputs['Width'],mode!=3)
         if mode==1 and self.inputs['Count'].value()%2:self.inputs['Count'].setValue(2)
         self.queue()
 
@@ -214,8 +239,8 @@ class Editor(Panel):
             for i,point in enumerate(anchors):
                 self.callouts.append((point+normal*gap,str(i+1),i,0,-36))
             if anchors:
-                self.dimension(anchors[0]+normal*gap,self.w.t('Width/عرض'),self.inputs['Width'],-66,78)
-                if not self.mode.currentData():
+                if self.mode.currentData()!=3:self.dimension(anchors[0]+normal*gap,self.w.t('Width/عرض'),self.inputs['Width'],-66,78)
+                if self.mode.currentData() in (0,4,5):
                     self.dimension(anchors[-1]+normal*gap,self.w.t('Depth/عمق'),self.inputs['Depth'],80,66)
             self.input.draw()
             shift=J.seating(*links,self.params()).Length

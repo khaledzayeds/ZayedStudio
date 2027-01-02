@@ -60,9 +60,12 @@ def branch(o):
 
 def redirect(src,dst):
     for child in list(src.InList):
+        if getattr(child,'ArraySource',None)==src:
+            child.ArraySource=dst
+            continue
         if parent(child)!=src:continue
         if face_mate.ours(child):
-            for key in ('MateBase','Rim','UFixed','VFixed'):
+            for key in ('MateBase','OtherBase','Rim','UFixed','VFixed'):
                 ref=getattr(child,key,None)
                 if ref and ref[0]==src:setattr(child,key,(dst,ref[1]))
         else:child.FollowBase=dst

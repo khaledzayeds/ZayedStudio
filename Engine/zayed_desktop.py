@@ -28,6 +28,8 @@ import model as M,zayed_forms as F,forms_ui as U,zayed_panels as B,zayed_sheet a
 from studio_view import Canvas
 import artwork as ART, artwork_ui as ARTUI
 import vector_sketch as VS, vector_ui as VUI
+import assembly_ops as AO, assembly_tools as AT
+import mate_rules as MR
 import face_mate as FM, mate_ui, drive_ui
 import component_motion as CM, motion_ui
 import context_parts as CP
@@ -56,7 +58,8 @@ def clear(layout):
 def title(s):
     v=W.QLabel(s);v.setObjectName('title');v.setWordWrap(True);return v
 def working(o):
-    if CM.ours(o) or getattr(o,'FollowBase',None):return True
+    if hasattr(o,'LapParts') or hasattr(o,'LapSource'):return True
+    if AO.ours(o) or CM.ours(o) or getattr(o,'FollowBase',None):return True
     if RP.ours(o):return True
     if SJ.ours(o):return True
     if FM.ours(o):return True
@@ -68,7 +71,7 @@ def visible(d):
     for body in M.bodies(d):
         if body.Name in used:used.update(k.Name for k in body.Group)
     return [o for o in d.Objects if o.TypeId!=M.BODY and working(o) and hasattr(o,'Shape') and o.Visibility
-            and not hasattr(o,'TabEdge') and o.Name not in used and not (SJ.ours(o) and o.Shape.isNull())]
+            and not hasattr(o,'LapParts') and not hasattr(o,'TabEdge') and o.Name not in used and not (SJ.ours(o) and o.Shape.isNull())]
 from export_ui import ExportActions
 class Studio(W.QMainWindow,ExportActions):
     visible_objects=staticmethod(visible)
@@ -240,9 +243,13 @@ class Studio(W.QMainWindow,ExportActions):
             action('Properties/الخصائص',lambda:self.managerPage(True))
             action('New body/جسم جديد',lambda:Classic.run_key(self,7,'New body'))
         self.guidance=W.QLabel('   '+self.t(hint))
+        self.guidance.setMinimumWidth(0)
+        self.guidance.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Preferred)
+        self.guidance.setToolTip(self.t(hint))
+        self.guidance.setWordWrap(True)
         self.guidance.setStyleSheet('color:#68e1cc')
-        self.foot.insertWidget(0,self.guidance)
-        self.foot.addStretch()
+        self.foot.insertWidget(0,self.guidance,1)
+
     def dimToggle(self):
         self.v.notes.enabled=not self.v.notes.enabled
         self.v.draw()
@@ -354,6 +361,7 @@ class Studio(W.QMainWindow,ExportActions):
             for op,label in BU2.LABELS.items():add(label,lambda k=op:BU2.combine(self,k))
             add('STEP',lambda:self.export('STEP'))
         if i==6:
+            AT.commands(self,add)
             import assembly_review
             import dimension_link
             add('Link dimensions/ربط الأبعاد',lambda:dimension_link.editor(self))
@@ -365,7 +373,8 @@ class Studio(W.QMainWindow,ExportActions):
             add(motion_ui.LINK,lambda:motion_ui.rigid(self))
             add(motion_ui.LOCK,lambda:motion_ui.open_editor(self,True))
             add('Smart Joinery/تعشيق ذكي',lambda:joint_ui.open_editor(self,visible(self.d)))
-            add('Mate faces/تركيب وجهين',lambda:mate_ui.open_editor(self))
+            for kind,label in MR.LABELS.items():
+                add(label,lambda k=kind:mate_ui.open_editor(self,kind=k))
             add(slot_mate_ui.TITLE,lambda:slot_mate_ui.show(self))
             add('Concentric/توحيد المحاور',lambda:mate_ui.open_editor(self,axis=True))
             add('Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
@@ -493,11 +502,14 @@ class Studio(W.QMainWindow,ExportActions):
         single=len(M.bodies(self.d))==1
         for o in objects:
             parent=self.nodes.get(owners.get(o.Name),root)
-            if parent==root and (CM.ours(o) or CM.parent(o) or getattr(o,'InsertedSolid',False) or hasattr(o,'JointSource')):
+            if parent==root and (hasattr(o,'LapSource') or AO.ours(o) or CM.ours(o) or CM.parent(o) or getattr(o,'InsertedSolid',False) or hasattr(o,'JointSource')):
                 if not assembly:
                     assembly=W.QTreeWidgetItem(root,[self.t('Assembly/التجميع')])
                     assembly.setIcon(0,Classic.icon('Smart Joinery'))
                 parent=assembly
+                leader=CM.parent(o)
+                if leader and leader.Name in self.nodes and self.nodes[leader.Name].parent()!=root:
+                    parent=self.nodes[leader.Name]
             n=W.QTreeWidgetItem(parent,[o.Label])
             if o.TypeId in (M.PAD,M.CUT) and o.Type=='Length':
                 n.setText(0,o.Label+' · %g mm'%o.Length.Value)
@@ -608,6 +620,11 @@ class Studio(W.QMainWindow,ExportActions):
             f.addWidget(title(self.t('Active body/الجسم النشط')))
             self.button(f,'Sketch/اسكتش',lambda:self.ribbon(1),'action')
             self.button(f,'Bodies/أجسام',lambda:self.ribbon(7))
+        elif hasattr(o,'LapParts') or hasattr(o,'LapSource'):
+            self.button(f,'Edit cross lap/تعديل التعشيق المتقاطع',lambda:AT.cross(self,getattr(o,'LapSource',o)))
+        elif AO.ours(o):
+            f.addWidget(title(o.ArrayMode+' · '+o.ArraySource.Label+' · '+str(o.ArrayIndex+1)))
+            self.button(f,'Edit source/تعديل الأصل',lambda:AT.original(self))
         elif CM.ours(o):
             f.addWidget(title('XYZ   %.2f, %.2f, %.2f mm'%tuple(o.Translation)))
             f.addWidget(title('XYZ   %.2f°, %.2f°, %.2f°'%tuple(o.RotationXYZ)))
@@ -637,7 +654,8 @@ class Studio(W.QMainWindow,ExportActions):
             if getattr(o,'DriveType',''):
                 low,high,start,end=o.DriveLimits
                 f.addWidget(title(f'{o.DriveType} · {low:g}…{high:g}° · {start:g}…{end:g} mm'))
-            self.button(f,'Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
+            if MR.options(o)[0]=='Planar':self.button(f,'Drive joint/تحريك المفصل',lambda:drive_ui.show(self))
+            elif o.RelationKind=='Angle':f.addWidget(title(self.t('Inclination/ميل')+' %.2f°'%o.Inclination))
         elif BP.ours(o):
             f.addWidget(title(self.t(PU.LABELS[o.PatternKind])))
             f.addWidget(W.QLabel(self.t('Solids/مجسمات')+'   × '+str(len(o.Shape.Solids))))
@@ -861,6 +879,7 @@ class Studio(W.QMainWindow,ExportActions):
         if CM.ours(self.item()) or getattr(self.item(),'FollowBase',None):return motion_ui.open_editor(self)
         if RP.ours(self.item()):return RU.open_panel(self,self.item())
         s=self.item()
+        if hasattr(s,'LapParts') or hasattr(s,'LapSource'):return AT.cross(self,getattr(s,'LapSource',s))
         if SJ.ours(s):return joint_ui.open_editor(self,[],SJ.master(s))
         if FM.ours(s):return mate_ui.open_editor(self,s)
         if F.ours(s):return self.form(s.Operation,s)
@@ -963,6 +982,10 @@ class Studio(W.QMainWindow,ExportActions):
         menu=W.QMenu(self.tree)
         menu.addAction(self.t('Properties/الخصائص'),lambda:self.managerPage(True))
         if self.item().TypeId==M.SK:menu.addAction(self.t('Edit sketch/تعديل الاسكتش'),self.editSketch)
+        if self.tab==6:
+            for k,label in AT.VIEW.items():
+                menu.addAction(self.t(label),lambda checked=False,k=k:self.run(lambda:AT.view(self,k)))
+            menu.addAction(self.t('Edit source/تعديل الأصل'),lambda:self.run(lambda:AT.original(self)))
         menu.addAction(self.t('Delete/مسح'),lambda:self.run(self.deleteFeature))
         menu.exec(self.tree.viewport().mapToGlobal(pos))
         menu.deleteLater()
@@ -970,9 +993,11 @@ class Studio(W.QMainWindow,ExportActions):
         n=self.tree.currentItem()
         if not n or not n.data(0,Q.UserRole):return
         o=self.d.getObject(n.data(0,Q.UserRole))
+        o=getattr(o,'LapSource',o)
         if SJ.ours(o):o=SJ.master(o)
         def supported(f):
-            if CM.ours(f) or getattr(f,'FollowBase',None):return True
+            if hasattr(f,'LapParts') or hasattr(f,'LapSource'):return True
+            if AO.ours(f) or CM.ours(f) or getattr(f,'FollowBase',None):return True
             if RP.ours(f):return True
             if SJ.ours(f):return True
             if f.TypeId==CP.BINDER or getattr(f,'InsertedSolid',False):return True

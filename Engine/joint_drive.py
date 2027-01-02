@@ -7,6 +7,7 @@ import model as M
 
 
 def settings(mate):
+    if getattr(mate,'RelationKind','Planar')!='Planar':raise ValueError('Use a planar or concentric mate for motion')
     if hasattr(mate,'SideLimit'):
         raise ValueError('Rigid slot mate · motion unavailable / تركيب ثابت بدون حركة')
     if getattr(mate, 'DriveType', ''):
@@ -17,6 +18,7 @@ def settings(mate):
 
 
 def validate(mate, kind, limits, angle, travel):
+    if getattr(mate,'RelationKind','Planar')!='Planar':raise ValueError('Static relation')
     if kind not in ('Slider', 'Cylindrical', 'Revolute') or (not F.axial(mate) and kind != 'Slider'):
         raise ValueError('Check joint type • راجع نوع الحركة')
     if len(limits) != 4 or not all(map(isfinite, [*limits, angle, travel])):
@@ -33,7 +35,7 @@ def branch(mate):
     return motion.branch(mate)
 
 def driven(o):
-    return F.ours(o) and not hasattr(o,'SideLimit')
+    return F.ours(o) and not hasattr(o,'SideLimit') and getattr(o,'RelationKind','Planar')=='Planar'
 
 
 def check(shapes, stationary):

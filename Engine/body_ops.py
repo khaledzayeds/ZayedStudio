@@ -14,6 +14,9 @@ def operands(d):
             used.add(o.MoveSource.Name)
             parent=M.owner(o.MoveSource)
             if parent:used.add(parent.Name)
+        for part in getattr(o,'LapParts',()):
+            used.add(part.Name)
+            if M.owner(part):used.add(M.owner(part).Name)
         if hasattr(o,'TabEdge'):
             for ref in (o.TabEdge,o.SlotFace):
                 if ref:
